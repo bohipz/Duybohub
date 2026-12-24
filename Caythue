@@ -278,7 +278,11 @@ local function doiGio(sec)
     return string.format("%dh %dm", math.floor(sec / 3600), math.ceil(sec % 3600 / 60))
 end
 
+local godFields, godConLai -- o rieng cho don Godhuman, giong mau
+
 local function check()
+    godFields, godConLai = nil, nil
+    local hetGod = 0
     local inv = getInventory()
     local lines, done, total = {}, true, 0
     local tongTiLe = 0 -- de tinh % tong
@@ -361,6 +365,42 @@ local function check()
             text("Tổng cần (võ còn thiếu + Godhuman):")
             mat("Beli", getData("Beli"), tongBeli)
             mat("Fragments", getData("Fragments"), tongFrag)
+
+            -- Ban gon cho Discord: 2 muc moi dong
+            local function ghep(ds, cach)
+                local dong = {}
+                for i = 1, #ds, 2 do
+                    table.insert(dong, ds[i] .. (ds[i + 1] and (cach .. ds[i + 1]) or ""))
+                end
+                return table.concat(dong, "\n")
+            end
+            local vo, thieuVo, soVo = {}, {}, 0
+            for _, name in ipairs(MELEE) do
+                local mas = meleeMastery(name)
+                local ngan = name == "Sharkman Karate" and "Sharkman" or name
+                if mas then
+                    soVo = soVo + 1
+                    table.insert(vo, mas >= 400 and ("✅ " .. ngan) or string.format("⏳ %s %d/400", ngan, mas))
+                else
+                    table.insert(vo, "❌ " .. ngan)
+                    table.insert(thieuVo, "└ " .. ngan .. ": " .. GIA_VO[name].gia .. " • " .. GIA_VO[name].can)
+                end
+            end
+            local nl = {}
+            local kyHieu = { "🐟 Fish Tail", "🪨 Magma", "🐉 Scale", "💧 Droplet" }
+            for i, n in ipairs(NGUYEN_LIEU) do
+                local co = inv[n[1]] and inv[n[1]].Count or 0
+                table.insert(nl, string.format("%s %s/%d", kyHieu[i], coKho and tostring(co) or "?", n[2]))
+            end
+            local giaTri = ghep(vo, "  ")
+            if #thieuVo > 0 then giaTri = giaTri .. "\n" .. table.concat(thieuVo, "\n") end
+            godFields = {
+                { name = string.format("⚔️ VÕ (%d/%d)", soVo, #MELEE), value = giaTri },
+                { name = "🧱 NGUYÊN LIỆU", value = ghep(nl, "   ") },
+                { name = "\226\128\139", value = string.format("💰 Beli  %d / %d\n💎 Frag  %d / %d",
+                    getData("Beli"), tongBeli, getData("Fragments"), tongFrag) },
+            }
+            hetGod = #lines
         end
     end
     if chon(8) then
@@ -468,6 +508,7 @@ local function check()
             text("⏱ Dự đoán: chưa đủ dữ liệu")
         end
     end
+    if godFields then godConLai = table.concat(lines, "\n", hetGod + 1) end
     return table.concat(lines, "\n"), done and total > 0, gear, xong,
         total > 0 and math.floor(tongTiLe / total * 100) or 0,
         pending > 0 and estimated == pending and lauNhat or nil
@@ -558,6 +599,143 @@ label.TextXAlignment = Enum.TextXAlignment.Left
 label.TextWrapped = true
 label.Text = "Đang tải..."
 label.Parent = body
+
+-- ===== Bang dang hinh anh =====
+local HINH = {
+    ["Godhuman"] = 89868620178310,
+    ["Superhuman"] = 87240235344762,
+    ["Death Step"] = 129333856507088,
+    ["Sharkman Karate"] = 136144759726739,
+    ["Electric Claw"] = 91463794755705,
+    ["Dragon Talon"] = 133361428526035,
+    ["Sanguine Art"] = 81651451176681,
+    ["Dark Step"] = 89813997700119,
+    ["Electric"] = 117509589537850,
+    ["Water Kung Fu"] = 138213291401316,
+    ["Dragon Breath"] = 115208059733468,
+    ["Cursed Dual Katana"] = 111306125957590,
+    ["Yama"] = 106626753169101,
+    ["Tushita"] = 105970419100401,
+    ["Fox Lamp"] = 94930423117937,
+    ["Shark Anchor"] = 80215182557758,
+    ["Dragonheart"] = 116627799149453,
+    ["Dragonstorm"] = 133668375963668,
+    ["Skull Guitar"] = 123903801096321,
+    ["Valkyrie Helm"] = 125633931104459,
+    ["Mirror Fractal"] = 131051466468682,
+    ["Beli"] = 83494641828950,
+    ["Fragments"] = 129527596426937,
+    ["Fish Tail"] = 115091475639538,
+    ["Magma Ore"] = 77457982198568,
+    ["Dragon Scale"] = 105124362091969,
+    ["Mystic Droplet"] = 121890926977579,
+    ["Leviathan Heart"] = 129123755941510,
+    ["Demonic Wisp"] = 95542433981265,
+    ["Vampire Fang"] = 117290813150208,
+    ["Dark Fragment"] = 140497596764656,
+}
+local TEN_HINH = {}
+for ten in pairs(HINH) do table.insert(TEN_HINH, ten) end
+table.sort(TEN_HINH, function(a, b) return #a > #b end) -- "Electric Claw" truoc "Electric"
+
+label.Visible = false -- chi lam nguon chu
+Instance.new("UIListLayout", body).Padding = UDim.new(0, 6)
+body:FindFirstChildOfClass("UIListLayout").SortOrder = Enum.SortOrder.LayoutOrder
+
+local function chuMoi(thuTu)
+    local l = label:Clone()
+    l.Visible, l.LayoutOrder, l.Text = true, thuTu, ""
+    l.Parent = body
+    return l
+end
+local chiTiet = chuMoi(1)
+chiTiet.TextColor3 = Color3.fromRGB(255, 214, 10)
+chiTiet.Visible = false
+local luoi = Instance.new("Frame")
+luoi.LayoutOrder, luoi.BackgroundTransparency = 2, 1
+luoi.Size, luoi.AutomaticSize = UDim2.new(1, -8, 0, 0), Enum.AutomaticSize.Y
+luoi.Parent = body
+local kieuLuoi = Instance.new("UIGridLayout", luoi)
+kieuLuoi.CellSize, kieuLuoi.CellPadding = UDim2.fromOffset(70, 76), UDim2.fromOffset(6, 6)
+kieuLuoi.SortOrder = Enum.SortOrder.LayoutOrder
+local conLaiChu = chuMoi(3)
+
+local function timMon(dong)
+    local s = dong:gsub("^%s+", "")
+    for _, dau in ipairs({ "✅", "⏳", "❌", "❔" }) do
+        if s:sub(1, #dau) == dau then
+            local sau = s:sub(#dau + 2)
+            for _, ten in ipairs(TEN_HINH) do
+                local tiep = sau:sub(#ten + 1, #ten + 1)
+                if sau:sub(1, #ten) == ten and (tiep == ":" or tiep == " " or tiep == "") then
+                    return ten, dau
+                end
+            end
+        end
+    end
+end
+
+local function rutGon(n)
+    n = tonumber(n)
+    if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
+    if n >= 1e4 then return string.format("%.0fK", n / 1e3) end
+    return tostring(n)
+end
+
+local dangChon
+local function veLuoi()
+    local mon, khac, cuoi = {}, {}, nil
+    for dong in label.Text:gmatch("[^\n]+") do
+        local ten, dau = timMon(dong)
+        if ten then
+            cuoi = { ten = ten, dau = dau, dong = { (dong:gsub("^%s+", "")) } }
+            table.insert(mon, cuoi)
+        elseif cuoi and dong:sub(1, 4) == "    " then
+            table.insert(cuoi.dong, (dong:gsub("^%s+", "")))
+        else
+            cuoi = nil
+            table.insert(khac, dong)
+        end
+    end
+    for _, c in ipairs(luoi:GetChildren()) do
+        if c:IsA("GuiButton") then c:Destroy() end
+    end
+    chiTiet.Visible = false
+    for i, it in ipairs(mon) do
+        local o = Instance.new("TextButton")
+        o.LayoutOrder, o.Text, o.BorderSizePixel = i, "", 0
+        o.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
+        o.Parent = luoi
+        Instance.new("UICorner", o).CornerRadius = UDim.new(0, 12)
+        local anh = Instance.new("ImageLabel")
+        anh.Position, anh.Size = UDim2.new(0.5, -27, 0, 4), UDim2.fromOffset(54, 54)
+        anh.BackgroundTransparency = 1
+        -- rbxthumb doc duoc ca ID Decal lan ID Image
+        anh.Image = "rbxthumb://type=Asset&id=" .. string.format("%.0f", HINH[it.ten]) .. "&w=150&h=150"
+        anh.ImageTransparency = it.dau == "❌" and 0.55 or 0
+        anh.Parent = o
+        local function nhanO(pos, size, chuoi)
+            local l = Instance.new("TextLabel")
+            l.Position, l.Size, l.BackgroundTransparency = pos, size, 1
+            l.Font, l.TextSize, l.TextColor3 = Enum.Font.GothamBold, 11, Color3.new(1, 1, 1)
+            l.Text = chuoi
+            l.Parent = o
+        end
+        local co, can = it.dong[1]:match("(%d+) / (%d+)")
+        nhanO(UDim2.new(1, -18, 0, 2), UDim2.fromOffset(16, 14), it.dau)
+        nhanO(UDim2.new(0, 0, 1, -18), UDim2.new(1, 0, 0, 16),
+            co and (rutGon(co) .. "/" .. rutGon(can)) or (it.dau == "❌" and "chưa có" or "có"))
+        local noiDung = table.concat(it.dong, "\n")
+        if dangChon == it.ten then chiTiet.Text, chiTiet.Visible = noiDung, true end
+        o.Activated:Connect(function()
+            dangChon = it.ten
+            chiTiet.Text, chiTiet.Visible = noiDung, true
+        end)
+    end
+    conLaiChu.Text = table.concat(khac, "\n")
+end
+label:GetPropertyChangedSignal("Text"):Connect(veLuoi)
+veLuoi()
 
 -- Dynamic Island kieu iPhone: bam de no ra / thu lai
 local TweenService = game:GetService("TweenService")
@@ -806,9 +984,10 @@ local function capNhat(title, color, body, phanTram, conLai)
         dau = string.format("%s%s **%d%%**%s\n", string.rep("▰", o), string.rep("▱", 10 - o), phanTram,
             conLai and ("  •  còn ~" .. doiGio(conLai)) or "")
     end
-    local fields = chiaO(body)
-    table.insert(fields, { name = "👤 Tài khoản",
-        value = player.Name:sub(1, math.max(#player.Name - 3, 0)) .. "\\*\\*\\*" })
+    local fields = chiaO(godFields and godConLai or body)
+    for i, o in ipairs(godFields or {}) do
+        table.insert(fields, i, { name = o.name, value = chamSo(o.value) })
+    end
     local anh = layAvatar()
     local payload = {
         embeds = { {
@@ -818,7 +997,7 @@ local function capNhat(title, color, body, phanTram, conLai)
             color = color,
             thumbnail = anh and { url = anh } or nil,
             fields = fields,
-            footer = { text = "Duybo Hub" },
+            footer = { text = "Duybo Hub • " .. player.Name:sub(1, math.max(#player.Name - 3, 0)) .. "***" },
         } },
     }
     embedCu = payload.embeds[1]
