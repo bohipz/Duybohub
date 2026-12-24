@@ -648,15 +648,12 @@ local function chuMoi(thuTu)
     l.Parent = body
     return l
 end
-local chiTiet = chuMoi(1)
-chiTiet.TextColor3 = Color3.fromRGB(255, 214, 10)
-chiTiet.Visible = false
 local luoi = Instance.new("Frame")
 luoi.LayoutOrder, luoi.BackgroundTransparency = 2, 1
 luoi.Size, luoi.AutomaticSize = UDim2.new(1, -8, 0, 0), Enum.AutomaticSize.Y
 luoi.Parent = body
-local kieuLuoi = Instance.new("UIGridLayout", luoi)
-kieuLuoi.CellSize, kieuLuoi.CellPadding = UDim2.fromOffset(70, 76), UDim2.fromOffset(6, 6)
+local kieuLuoi = Instance.new("UIListLayout", luoi)
+kieuLuoi.Padding = UDim.new(0, 4)
 kieuLuoi.SortOrder = Enum.SortOrder.LayoutOrder
 local conLaiChu = chuMoi(3)
 
@@ -675,14 +672,6 @@ local function timMon(dong)
     end
 end
 
-local function rutGon(n)
-    n = tonumber(n)
-    if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
-    if n >= 1e4 then return string.format("%.0fK", n / 1e3) end
-    return tostring(n)
-end
-
-local dangChon
 local function veLuoi()
     local mon, khac, cuoi = {}, {}, nil
     for dong in label.Text:gmatch("[^\n]+") do
@@ -700,37 +689,24 @@ local function veLuoi()
     for _, c in ipairs(luoi:GetChildren()) do
         if c:IsA("GuiButton") then c:Destroy() end
     end
-    chiTiet.Visible = false
+    -- Moi mon mot dong: hinh nho truoc, noi dung sau
     for i, it in ipairs(mon) do
         local o = Instance.new("TextButton")
         o.LayoutOrder, o.Text, o.BorderSizePixel = i, "", 0
-        o.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
+        o.BackgroundTransparency, o.AutoButtonColor = 1, false
+        o.Size, o.AutomaticSize = UDim2.new(1, 0, 0, 26), Enum.AutomaticSize.Y
         o.Parent = luoi
-        Instance.new("UICorner", o).CornerRadius = UDim.new(0, 12)
         local anh = Instance.new("ImageLabel")
-        anh.Position, anh.Size = UDim2.new(0.5, -27, 0, 4), UDim2.fromOffset(54, 54)
-        anh.BackgroundTransparency = 1
+        anh.Size, anh.BackgroundTransparency = UDim2.fromOffset(24, 24), 1
         -- rbxthumb doc duoc ca ID Decal lan ID Image
         anh.Image = "rbxthumb://type=Asset&id=" .. string.format("%.0f", HINH[it.ten]) .. "&w=150&h=150"
         anh.ImageTransparency = it.dau == "❌" and 0.55 or 0
         anh.Parent = o
-        local function nhanO(pos, size, chuoi)
-            local l = Instance.new("TextLabel")
-            l.Position, l.Size, l.BackgroundTransparency = pos, size, 1
-            l.Font, l.TextSize, l.TextColor3 = Enum.Font.GothamBold, 11, Color3.new(1, 1, 1)
-            l.Text = chuoi
-            l.Parent = o
-        end
-        local co, can = it.dong[1]:match("(%d+) / (%d+)")
-        nhanO(UDim2.new(1, -18, 0, 2), UDim2.fromOffset(16, 14), it.dau)
-        nhanO(UDim2.new(0, 0, 1, -18), UDim2.new(1, 0, 0, 16),
-            co and (rutGon(co) .. "/" .. rutGon(can)) or (it.dau == "❌" and "chưa có" or "có"))
-        local noiDung = table.concat(it.dong, "\n")
-        if dangChon == it.ten then chiTiet.Text, chiTiet.Visible = noiDung, true end
-        o.Activated:Connect(function()
-            dangChon = it.ten
-            chiTiet.Text, chiTiet.Visible = noiDung, true
-        end)
+        local l = label:Clone()
+        l.Visible, l.Text = true, table.concat(it.dong, "\n")
+        l.Position, l.Size = UDim2.fromOffset(32, 3), UDim2.new(1, -32, 0, 0)
+        l.TextSize = 14
+        l.Parent = o
     end
     conLaiChu.Text = table.concat(khac, "\n")
 end
