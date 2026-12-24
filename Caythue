@@ -962,6 +962,7 @@ task.spawn(function()
                     warn("[Webhook]", err)
                 end
             end
+            if label.Text == "Đang tải..." then label.Text = "Đang đọc kho đồ..." end
             local v = version
             lastVersion = v
             local ok, body, done, gear, xong, phanTram, conLai = pcall(check)
@@ -970,6 +971,9 @@ task.spawn(function()
                 label.Text = "LỖI: " .. tostring(body)
                 daoChu.Text = "DUYBO • LỖI"
             elseif v == version then
+                label.Text = body .. "\n\nĐang gửi Discord..." -- hien ngay, khong cho webhook
+                -- loi khi gui Discord khong duoc lam dung bang
+                local okGui, loiGui = pcall(function()
                 if saved.running and not saved.done then
                     local so = doSoLieu()
                     save()
@@ -1003,6 +1007,11 @@ task.spawn(function()
                     daCay = true
                 elseif not saved.running and daCay and not saved.done then
                     if capNhat("🔴 TẠM DỪNG", DO, body, phanTram) then daCay = false end
+                end
+                end)
+                if not okGui then
+                    ttDiscord = "lỗi: " .. tostring(loiGui)
+                    warn("[Webhook]", loiGui)
                 end
 
                 local status = "Chưa bắt đầu"
