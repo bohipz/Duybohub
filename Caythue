@@ -672,6 +672,16 @@ local function timMon(dong)
     end
 end
 
+-- Thanh tien do: duoi 20% do, con lai xanh la
+local function toMau(chuoi)
+    return (chuoi:gsub("[^\n]+", function(dong)
+        local pt = tonumber(dong:match("(%d+)%%"))
+        if pt and (dong:find("▰") or dong:find("▱")) then
+            return string.format('<font color="%s">%s</font>', pt < 20 and "#FF453A" or "#30D158", dong)
+        end
+    end))
+end
+
 local function veLuoi()
     local mon, khac, cuoi = {}, {}, nil
     for dong in label.Text:gmatch("[^\n]+") do
@@ -703,12 +713,14 @@ local function veLuoi()
         anh.ImageTransparency = it.dau == "❌" and 0.55 or 0
         anh.Parent = o
         local l = label:Clone()
-        l.Visible, l.Text = true, table.concat(it.dong, "\n")
+        l.RichText = true
+        l.Visible, l.Text = true, toMau(table.concat(it.dong, "\n"))
         l.Position, l.Size = UDim2.fromOffset(32, 3), UDim2.new(1, -32, 0, 0)
         l.TextSize = 14
         l.Parent = o
     end
-    conLaiChu.Text = table.concat(khac, "\n")
+    conLaiChu.RichText = true
+    conLaiChu.Text = toMau(table.concat(khac, "\n"))
 end
 label:GetPropertyChangedSignal("Text"):Connect(veLuoi)
 veLuoi()
@@ -760,7 +772,15 @@ local cham = khoi(nho, UDim2.new(0, 25, 0.5, 5), UDim2.fromOffset(9, 9), DO_IOS)
 local tenAn = nhan(nho, UDim2.fromOffset(40, 0), UDim2.new(1, -96, 1, 0), 13, Enum.TextXAlignment.Left)
 tenAn.Text = player.Name:sub(1, math.max(#player.Name - 3, 0)) .. "***"
 tenAn.TextTruncate = Enum.TextTruncate.AtEnd
-local phanTramNho = nhan(nho, UDim2.new(1, -54, 0, 0), UDim2.new(0, 42, 1, 0), 13, Enum.TextXAlignment.Right)
+-- Cuc pin kieu iPhone: than pin, phan day, nui ben phai
+local pin = khoi(nho, UDim2.new(1, -52, 0.5, -9), UDim2.fromOffset(38, 18), Color3.fromRGB(72, 72, 74))
+pin.ClipsDescendants = true
+pin:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
+local nuiPin = khoi(nho, UDim2.new(1, -13, 0.5, -3), UDim2.fromOffset(3, 6), Color3.fromRGB(72, 72, 74))
+local pinDay = khoi(pin, UDim2.new(), UDim2.fromScale(0, 1), XANH_IOS)
+pinDay:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
+local phanTramNho = nhan(pin, UDim2.new(), UDim2.fromScale(1, 1), 12, Enum.TextXAlignment.Center)
+phanTramNho.ZIndex = 2
 
 -- Bang nam ben trong island: no ra tu vien thuoc roi thu lai
 frame.Parent = dao
@@ -780,7 +800,10 @@ local function capNhatDao()
     local s = daoChu.Text
     local pt = tonumber(s:match("(%d+)%%"))
     local loi = s:find("LỖI") ~= nil
-    phanTramNho.Text = loi and "LỖI" or (pt and (pt .. "%") or "--")
+    phanTramNho.Text = loi and "!" or (pt and tostring(pt) or "--")
+    local mauPin = (pt or 0) < 20 and DO_IOS or XANH_IOS
+    pinDay.Size = UDim2.fromScale((pt or 0) / 100, 1)
+    pinDay.BackgroundColor3, thanh.BackgroundColor3 = mauPin, mauPin
     cham.BackgroundColor3 = (saved.running and not loi) and XANH_IOS or DO_IOS
     thanh.Size = UDim2.fromScale((pt or 0) / 100, 1)
 end
