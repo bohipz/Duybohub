@@ -521,6 +521,27 @@ local function check()
         pending > 0 and estimated == pending and lauNhat or nil
 end
 
+-- So candy dang co: do trong Data roi den kho do
+local daInData = false
+local function layCandy()
+    for _, ten in ipairs({ cfg.TenKeo or "Candy", "Candies", "Candy", "Christmas Candy", "ChristmasCandy" }) do
+        local v = data:FindFirstChild(ten)
+        if v and v:IsA("ValueBase") and tonumber(v.Value) then return tostring(v.Value) end
+        if khoCache[ten] and khoCache[ten].Count then return tostring(khoCache[ten].Count) end
+    end
+    if not daInData then -- in mot lan vao F9 de tim dung ten
+        daInData = true
+        for _, v in ipairs(data:GetChildren()) do
+            if v:IsA("ValueBase") then print("[Candy] Data." .. v.Name, v.Value) end
+        end
+    end
+    return "?"
+end
+
+local function dongCandy() -- chi hien khi Candy = true
+    return cfg.Candy == true and ("Candy: " .. layCandy() .. "\n") or ""
+end
+
 -- Bang hien thi
 local parent = gethui and gethui() or player:WaitForChild("PlayerGui")
 local old = parent:FindFirstChild("DuyboOrder")
@@ -641,6 +662,7 @@ local HINH = {
     ["Vampire Fang"] = 117290813150208,
     ["Dark Fragment"] = 140497596764656,
 }
+HINH["Candy"] = 137813076699228 -- ID anh Candy
 local TEN_HINH = {}
 for ten in pairs(HINH) do table.insert(TEN_HINH, ten) end
 table.sort(TEN_HINH, function(a, b) return #a > #b end) -- "Electric Claw" truoc "Electric"
@@ -725,7 +747,10 @@ local function veLuoi()
     local mon, khac, cuoi = {}, {}, nil
     for dong in label.Text:gmatch("[^\n]+") do
         local dau, ten, sau = timMon(dong)
-        if dau then
+        if dong:find("^Candy: ") then -- dong Candy: khong co huy hieu
+            cuoi = nil
+            table.insert(mon, { ten = HINH["Candy"] and "Candy", dong = { dong } })
+        elseif dau then
             cuoi = { ten = ten, dau = dau, dong = { sau } }
             table.insert(mon, cuoi)
         elseif cuoi and dong:sub(1, 4) == "    " then
@@ -745,17 +770,20 @@ local function veLuoi()
         o.BackgroundTransparency, o.AutoButtonColor = 1, false
         o.Size, o.AutomaticSize = UDim2.new(1, 0, 0, 26), Enum.AutomaticSize.Y
         o.Parent = luoi
-        huyHieu(o, it.dau)
-        local x = 26
+        local x = 0
+        if it.dau then
+            huyHieu(o, it.dau)
+            x = 26
+        end
         if it.ten then
             local anh = Instance.new("ImageLabel")
-            anh.Position = UDim2.fromOffset(24, 0)
+            anh.Position = UDim2.fromOffset(x > 0 and x - 2 or 0, 0)
             anh.Size, anh.BackgroundTransparency = UDim2.fromOffset(24, 24), 1
             -- rbxthumb doc duoc ca ID Decal lan ID Image
             anh.Image = "rbxthumb://type=Asset&id=" .. string.format("%.0f", HINH[it.ten]) .. "&w=150&h=150"
             anh.ImageTransparency = it.dau == "❌" and 0.55 or 0
             anh.Parent = o
-            x = 54
+            x = x > 0 and 54 or 30
         end
         local l = label:Clone()
         l.RichText = true
@@ -1037,8 +1065,8 @@ local function capNhat(title, color, body, phanTram, conLai)
         embeds = { {
             title = title .. " • " .. cfg.TenDon .. " (" .. cfg.MaDon .. ")",
             -- <t:...:R> Discord tu dem theo tung giay
-            description = string.format("%s⭐ Level **%d**\n🔄 Cập nhật <t:%d:R> (quá 2 phút là đã ngừng)\n⏱ Bắt đầu <t:%d:R>",
-                dau, getData("Level"), os.time(), batDauDon),
+            description = string.format("%s⭐ Level **%d**%s\n🔄 Cập nhật <t:%d:R> (quá 2 phút là đã ngừng)\n⏱ Bắt đầu <t:%d:R>",
+                dau, getData("Level"), cfg.Candy == true and ("  •  🍬 Candy **" .. layCandy() .. "**") or "", os.time(), batDauDon),
             color = color,
             thumbnail = anh and { url = anh } or nil,
             fields = fields,
@@ -1189,7 +1217,7 @@ task.spawn(function()
                 end
             end
             if label.Text == "Đang tải..." then label.Text = "Đang đọc kho đồ..." end
-            dongDon.Text = string.format("%s  •  %s  •  Lv. %d", cfg.TenDon, cfg.MaDon, getData("Level"))
+            dongDon.Text = string.format("Lv.%d  •  %s  •  %s", getData("Level"), cfg.MaDon, cfg.TenDon)
             local v = version
             lastVersion = v
             local ok, body, done, gear, xong, phanTram, conLai = pcall(check)
@@ -1198,7 +1226,7 @@ task.spawn(function()
                 label.Text = "LỖI: " .. tostring(body)
                 daoChu.Text = "DUYBO • LỖI"
             elseif v == version then
-                label.Text = body .. "\n\nĐang gửi Discord..." -- hien ngay, khong cho webhook
+                label.Text = dongCandy() .. body .. "\n\nĐang gửi Discord..." -- hien ngay, khong cho webhook
                 -- loi khi gui Discord khong duoc lam dung bang
                 local okGui, loiGui = pcall(function()
                 if saved.running and not saved.done then
@@ -1248,7 +1276,7 @@ task.spawn(function()
                     status = "Đang treo"
                     if done then status = saved.done and "Đã xong, đã báo Discord" or "Đã xong, GỬI WEBHOOK LỖI" end
                 end
-                label.Text = string.format("%s\n\n%s | %s\nDiscord: %s", body, status, thoiGian(),
+                label.Text = string.format("%s\n\n%s | %s\nDiscord: %s", dongCandy() .. body, status, thoiGian(),
                     saved.done and "đơn đã báo xong, không gửi nữa" or ttDiscord)
                 if #saved.chon == 0 or not saved.running then
                     daoChu.Text = "DUYBO • " .. status
