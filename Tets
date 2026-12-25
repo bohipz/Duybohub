@@ -1,0 +1,1304 @@
+-- Duybo Hub | Theo doi don cay thue
+-- DUYBO HUB | Phan chinh (khong can sua). Chay DuyboConfig.lua
+local cfg = getgenv().Configs
+assert(cfg, "[Duybo] Chua co Configs, hay chay DuyboConfig.lua")
+cfg.Webhook = cfg.Webhook or ""
+cfg.MaDon = cfg.MaDon or "DON001"
+cfg.TenDon = cfg.TenDon or "Don cay thue"
+for key, value in pairs({
+    MasteryGodhuman = 0, MasteryVuKhi = 0, SoBeli = 0, SoFragments = 0, SoBounty = 0,
+    TenMu = "Valkyrie Helm", TenManh = "Mirror Fractal", SoManh = 1, SoGear = 5,
+    TuQuetPhut = 10, CapNhatGiay = 10,
+}) do
+    if cfg[key] == nil then cfg[key] = value end
+end
+local CONFIG = table.clone(cfg)
+CONFIG.Item = {}
+for _, name in ipairs({ "Cursed Dual Katana", "Yama", "Tushita", "Fox Lamp", "Shark Anchor",
+    "Dragonheart", "Dragonstorm", "Skull Guitar" }) do
+    if cfg[name] then table.insert(CONFIG.Item, name) end
+end
+CONFIG.Beli = cfg["Beli"] and cfg.SoBeli or 0
+CONFIG.Fragments = cfg["Fragments"] and cfg.SoFragments or 0
+CONFIG.Bounty = cfg.SoBounty
+CONFIG.Chon = {}
+for n, bat in ipairs({
+    cfg["Godhuman"] == true,
+    CONFIG.Beli > 0 or CONFIG.Fragments > 0,
+    cfg["Mu Rip Indra"] == true,
+    cfg["Manh"] == true,
+    cfg["Race V4"] == true,
+    cfg["Bounty"] == true,
+    #CONFIG.Item > 0,
+}) do
+    if bat then table.insert(CONFIG.Chon, n) end
+end
+
+local MELEE = { "Superhuman", "Death Step", "Sharkman Karate", "Electric Claw", "Dragon Talon" }
+-- Gia mua va dieu kien tung vo (game co the doi, sua o day)
+local GIA_VO = {
+    ["Superhuman"] = { beli = 3000000, frag = 0, can = "Dark Step, Electric, Water Kung Fu, Dragon Breath đạt 300 mastery", gia = "3.000.000 Beli" },
+    ["Death Step"] = { beli = 2500000, frag = 5000, can = "Dark Step 400 mastery + Library Key", gia = "2.500.000 Beli + 5.000 Frag" },
+    ["Sharkman Karate"] = { beli = 2500000, frag = 5000, can = "Water Kung Fu 400 mastery + Water Key", gia = "2.500.000 Beli + 5.000 Frag" },
+    ["Electric Claw"] = { beli = 3000000, frag = 5000, can = "Electric 400 mastery + quest Previous Hero", gia = "3.000.000 Beli + 5.000 Frag" },
+    ["Dragon Talon"] = { beli = 3000000, frag = 5000, can = "Dragon Breath 400 mastery + Fire Essence", gia = "3.000.000 Beli + 5.000 Frag" },
+}
+GIA_VO["Dark Step"] = { beli = 150000, frag = 0, can = "không cần gì thêm", gia = "150.000 Beli" }
+GIA_VO["Electric"] = { beli = 500000, frag = 0, can = "không cần gì thêm", gia = "500.000 Beli" }
+GIA_VO["Water Kung Fu"] = { beli = 750000, frag = 0, can = "không cần gì thêm", gia = "750.000 Beli" }
+GIA_VO["Dragon Breath"] = { beli = 0, frag = 1500, can = "không cần gì thêm", gia = "1.500 Frag" }
+GIA_VO["Sanguine Art"] = { beli = 5000000, frag = 5000, can = "nguyên liệu bên dưới", gia = "5.000.000 Beli + 5.000 Frag" }
+local NL_SANGUINE = { { "Leviathan Heart", 1 }, { "Demonic Wisp", 20 }, { "Vampire Fang", 20 }, { "Dark Fragment", 2 } }
+-- Ten trong game co the khac ten hien thi
+local TEN_GAME = { ["Dark Step"] = "Black Leg", ["Electric"] = "Electro",
+    ["Water Kung Fu"] = "Fishman Karate", ["Dragon Breath"] = "Dragon Claw" }
+local VO_RIENG = { "Dark Step", "Electric", "Water Kung Fu", "Dragon Breath", "Superhuman", "Death Step",
+    "Sharkman Karate", "Electric Claw", "Dragon Talon", "Sanguine Art" }
+local NGUYEN_LIEU = { { "Fish Tail", 20 }, { "Magma Ore", 20 }, { "Dragon Scale", 10 }, { "Mystic Droplet", 10 } }
+
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+-- Thong bao tung buoc de biet script ket o dau
+local function buoc(msg)
+    print("[Duybo] " .. msg)
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Duybo Hub", Text = msg, Duration = 15 })
+    end)
+end
+buoc("B1: doi game tai")
+if not game:IsLoaded() then game.Loaded:Wait() end
+local player = Players.LocalPlayer
+buoc("B2: doi du lieu nhan vat (Data)")
+local data = player:WaitForChild("Data")
+buoc("B3: doi remote CommF_")
+local CommF = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommF_")
+local httpRequest = request or http_request or (syn and syn.request)
+buoc("B4: chuan bi (fix lag, doc file luu)")
+
+local env = getgenv and getgenv() or _G
+local token = {}
+env.DuyboWebhookToken = token
+
+-- FIX LAG: chay ngay khi bat script (tat bang FixLag = false trong config)
+if env.DuyboFixLagConn then
+    for _, conn in ipairs(env.DuyboFixLagConn) do conn:Disconnect() end
+    env.DuyboFixLagConn = nil
+end
+if cfg.FixLag ~= false then
+    local Lighting = game:GetService("Lighting")
+    local function giam(obj)
+        pcall(function()
+            if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke")
+                or obj:IsA("Fire") or obj:IsA("Sparkles") or obj:IsA("PostEffect") then
+                obj.Enabled = false
+            elseif obj:IsA("Decal") then -- gom ca Texture
+                obj.Transparency = 1
+            elseif obj:IsA("BasePart") and not obj:IsA("Terrain") then
+                obj.Material = Enum.Material.SmoothPlastic
+                obj.Reflectance = 0
+                obj.CastShadow = false
+            end
+        end)
+    end
+    pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+    pcall(function()
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 9e9
+    end)
+    pcall(function()
+        local t = workspace.Terrain
+        t.WaterWaveSize, t.WaterWaveSpeed, t.WaterReflectance = 0, 0, 0
+    end)
+    env.DuyboFixLagConn = {
+        workspace.DescendantAdded:Connect(giam),
+        Lighting.DescendantAdded:Connect(giam),
+    }
+    task.spawn(function()
+        for _, goc in ipairs({ Lighting, workspace }) do
+            for i, obj in ipairs(goc:GetDescendants()) do
+                giam(obj)
+                if i % 500 == 0 then task.wait() end -- chia nho de khong dung hinh
+            end
+        end
+    end)
+end
+
+-- Don cay rieng tung vo (bo qua neu da chon Godhuman)
+CONFIG.Melee = {}
+for _, name in ipairs(VO_RIENG) do
+    local daCoTrongGod = cfg["Godhuman"] and table.find(MELEE, name)
+    if cfg[name] and not daCoTrongGod then table.insert(CONFIG.Melee, name) end
+end
+CONFIG.MasteryMele = cfg.MasteryMele or 400
+if #CONFIG.Melee > 0 then table.insert(CONFIG.Chon, 8) end
+CONFIG.SoLevel = cfg.SoLevel or 0 -- muc tieu level, 0 = chi hien level
+if CONFIG.SoLevel > 0 then table.insert(CONFIG.Chon, 9) end
+
+-- Luu mastery melee va gear da bao (theo tai khoan + ma don)
+local FILE = "Duybo_" .. player.UserId .. "_" .. CONFIG.MaDon .. ".json"
+local sig = table.concat({
+    table.concat(CONFIG.Chon, ","), table.concat(CONFIG.Item, ","), table.concat(CONFIG.Melee, ","),
+    CONFIG.Beli, CONFIG.Fragments, CONFIG.Bounty, CONFIG.MasteryVuKhi, CONFIG.MasteryGodhuman,
+    CONFIG.TenMu, CONFIG.TenManh, CONFIG.SoManh, CONFIG.SoGear, CONFIG.MasteryMele,
+}, "|")
+if CONFIG.SoLevel > 0 then sig = sig .. "|L" .. CONFIG.SoLevel end
+local saved = { melee = {}, owned = {}, done = false }
+pcall(function()
+    if isfile and isfile(FILE) then
+        local t = HttpService:JSONDecode(readfile(FILE))
+        saved.melee = t.melee or {}
+        saved.owned = t.owned or {}
+        saved.msgId = t.msgId
+        if t.sig == sig then
+            saved.done = t.done or false
+            saved.start = t.start
+            saved.lucBaoMat = t.lucBaoMat
+        end
+    end
+end)
+saved.sig, saved.chon, saved.sent, saved.running = sig, CONFIG.Chon, {}, true
+local function save()
+    pcall(function() writefile(FILE, HttpService:JSONEncode(saved)) end)
+end
+
+local function chon(n)
+    return table.find(saved.chon, n) ~= nil
+end
+
+local function getData(name)
+    local v = data:FindFirstChild(name)
+    return v and v.Value or 0
+end
+
+local function invoke(...)
+    local args = { ... }
+    local xong, res = false, nil
+    task.spawn(function()
+        local ok, r = pcall(function() return CommF:InvokeServer(table.unpack(args)) end)
+        if ok then res = r end
+        xong = true
+    end)
+    local t = 0
+    while not xong and t < 5 do t = t + task.wait(0.1) end
+    return res
+end
+
+-- Doc kho do theo cach cua Duybo Hub (ItemReplicationService + ItemConfig)
+local khoService, itemConfig
+local khoLoi
+local function docKho()
+    local map = {}
+    local ok, err = pcall(function()
+        khoService = khoService or require(ReplicatedStorage:WaitForChild("ItemReplicationService", 10))
+        itemConfig = itemConfig or require(ReplicatedStorage:WaitForChild("ItemConfig", 10))
+        local KEYS = khoService.KEYS
+        for _, it in khoService:GetItems(KEYS.QUANTITY) do
+            if it.Value and it.Value > 0 then
+                local found, info = pcall(function()
+                    return itemConfig.match(it.ItemId):unwrap()
+                end)
+                if found and info and info.Display then
+                    local cat = info.Display.Category
+                    local key = info.Index and info.Index.StorageKey
+                    local name = cat == "Blox Fruit" and (key or info.Display.Name) or (info.Display.Name or key)
+                    if name then
+                        local mastery = khoService:ReadItem(KEYS.MASTERY, it.ItemId, it.NetworkedUID) or 0
+                        local old = map[name]
+                        map[name] = {
+                            Name = name,
+                            Type = cat,
+                            Count = it.Value + (old and old.Count or 0),
+                            Mastery = math.max(mastery, old and old.Mastery or 0),
+                        }
+                    end
+                end
+            end
+        end
+    end)
+    khoLoi = not ok and tostring(err) or nil
+    return map
+end
+
+local khoCache, dangDoc = {}, false
+local function getInventory()
+    if not dangDoc then
+        dangDoc = true
+        task.spawn(function()
+            khoCache = docKho()
+            dangDoc = false
+        end)
+    end
+    local t = 0
+    while dangDoc and t < 8 do t = t + task.wait(0.1) end
+    if dangDoc then khoLoi = "doc kho bi treo" end
+    return khoCache
+end
+
+local function findTool(name)
+    for _, place in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+        local tool = place and place:FindFirstChild(name)
+        if tool then return tool end
+    end
+end
+
+-- Game chi cho doc melee dang cam, nen nho lai moi lan thay
+local function meleeMastery(name)
+    local tool = findTool(name)
+    local level = tool and tool:FindFirstChild("Level")
+    if level and saved.melee[name] ~= level.Value then
+        saved.melee[name] = level.Value
+        save()
+    end
+    return saved.melee[name]
+end
+
+local function getGear()
+    local res = invoke("TempleClock", "Check")
+    if CONFIG.Debug then
+        local ok, json = pcall(HttpService.JSONEncode, HttpService, res)
+        print("[Gear]", ok and json or tostring(res))
+    end
+    if type(res) ~= "table" or type(res.RaceDetails) ~= "table" then return nil end
+    local total = 0
+    for _, v in pairs(res.RaceDetails) do
+        if type(v) == "number" then total = total + v end
+    end
+    return total
+end
+
+local function getBounty()
+    local stats = player:FindFirstChild("leaderstats")
+    local v = stats and stats:FindFirstChild("Bounty/Honor")
+    return v and v.Value or 0
+end
+
+-- Du doan thoi gian dua tren toc do tang tu luc bat dau theo doi
+local history = {}
+local function duDoan(key, now, goal)
+    local h = history[key]
+    if not h or now < h.v then
+        history[key] = { t = os.time(), v = now }
+        return nil
+    end
+    local dt, dv = os.time() - h.t, now - h.v
+    if dt < 120 or dv <= 0 then return nil end
+    return (goal - now) * dt / dv
+end
+local function doiGio(sec)
+    if sec >= 360000 then return "hơn 100h" end
+    return string.format("%dh %dm", math.floor(sec / 3600), math.ceil(sec % 3600 / 60))
+end
+
+local godFields, godConLai -- o rieng cho don Godhuman, giong mau
+
+local function check()
+    godFields, godConLai = nil, nil
+    local hetGod = 0
+    local inv = getInventory()
+    local lines, done, total = {}, true, 0
+    local tongTiLe = 0 -- de tinh % tong
+    local gear
+    local current
+    local coKho = next(inv) ~= nil
+    local tenVo = { "Godhuman", "Sanguine Art", "Dark Step", "Electric", "Water Kung Fu", "Dragon Breath",
+        "Black Leg", "Electro", "Fishman Karate", "Dragon Claw", table.unpack(MELEE) }
+    for _, name in ipairs(tenVo) do
+        if inv[name] and not findTool(name) and (inv[name].Mastery or 0) > (saved.melee[name] or -1) then
+            saved.melee[name] = inv[name].Mastery
+        end
+    end
+    if not coKho then table.insert(lines, "⚠️ Không đọc được kho đồ" .. (khoLoi and (": " .. khoLoi) or "")) end
+    local counted, failed = {}, {}
+    local pending, estimated, lauNhat = 0, 0, 0
+
+    local function text(s) table.insert(lines, s) end
+    local function need(ok)
+        total = total + 1
+        if ok then tongTiLe = tongTiLe + 1 end
+        counted[current] = true
+        if not ok then done = false; failed[current] = true; pending = pending + 1 end
+        return ok and "✅" or "⏳"
+    end
+    local function add(label, now, goal)
+        if goal <= 0 then return end
+        local eta = now < goal and duDoan(label, now, goal)
+        if eta then
+            estimated = estimated + 1
+            lauNhat = math.max(lauNhat, eta)
+        end
+        text(string.format("%s %s: %d / %d%s", need(now >= goal), label, now, goal,
+            eta and (" (~" .. doiGio(eta) .. ")") or ""))
+        local tiLe = math.clamp(now / goal, 0, 1)
+        local o = math.floor(tiLe * 12)
+        if now < goal then tongTiLe = tongTiLe + tiLe end
+        text(string.format("    %s%s %d%%", string.rep("▰", o), string.rep("▱", 12 - o), math.floor(tiLe * 100)))
+    end
+
+    if chon(1) then
+        current = 1
+        local god = meleeMastery("Godhuman")
+        if god and CONFIG.MasteryGodhuman > 0 then
+            add("Godhuman mastery", god, CONFIG.MasteryGodhuman)
+        elseif god then
+            text(string.format("%s Godhuman: có, mastery %d", need(true), god))
+        else
+            text(need(false) .. " Godhuman: chưa có")
+        end
+        local tongBeli, tongFrag = 5000000, 5000 -- gia Godhuman
+        for _, name in ipairs(MELEE) do
+            local m = meleeMastery(name)
+            if m then
+                text(string.format("  %s %s: %d / 400", m >= 400 and "✅" or "⏳", name, m))
+            else
+                text("  ❌ " .. name .. ": chưa thấy")
+                if not god then
+                    local v = GIA_VO[name]
+                    text("      Cần: " .. v.can)
+                    text("      Giá: " .. v.gia)
+                    tongBeli, tongFrag = tongBeli + v.beli, tongFrag + v.frag
+                end
+            end
+        end
+        if not god then
+            text("Nguyên liệu Godhuman:")
+            local function mat(label, now, goal)
+                if not coKho and label ~= "Beli" and label ~= "Fragments" then
+                    text("  ❔ " .. label .. ": chưa rõ")
+                    return
+                end
+                local thieu = math.max(goal - now, 0)
+                text(string.format("  %s %s: %d / %d%s", thieu == 0 and "✅" or "❌", label, now, goal,
+                    thieu > 0 and (" (thiếu " .. thieu .. ")") or ""))
+            end
+            for _, n in ipairs(NGUYEN_LIEU) do
+                mat(n[1], inv[n[1]] and inv[n[1]].Count or 0, n[2])
+            end
+            text("Tổng cần (võ còn thiếu + Godhuman):")
+            mat("Beli", getData("Beli"), tongBeli)
+            mat("Fragments", getData("Fragments"), tongFrag)
+
+            -- Ban gon cho Discord: 2 muc moi dong
+            local function ghep(ds, cach)
+                local dong = {}
+                for i = 1, #ds, 2 do
+                    table.insert(dong, ds[i] .. (ds[i + 1] and (cach .. ds[i + 1]) or ""))
+                end
+                return table.concat(dong, "\n")
+            end
+            local vo, thieuVo, soVo = {}, {}, 0
+            for _, name in ipairs(MELEE) do
+                local mas = meleeMastery(name)
+                local ngan = name == "Sharkman Karate" and "Sharkman" or name
+                if mas then
+                    soVo = soVo + 1
+                    table.insert(vo, mas >= 400 and ("✅ " .. ngan) or string.format("⏳ %s %d/400", ngan, mas))
+                else
+                    table.insert(vo, "❌ " .. ngan)
+                    table.insert(thieuVo, "└ " .. ngan .. ": " .. GIA_VO[name].gia .. " • " .. GIA_VO[name].can)
+                end
+            end
+            local nl = {}
+            local kyHieu = { "🐟 Fish Tail", "🪨 Magma", "🐉 Scale", "💧 Droplet" }
+            for i, n in ipairs(NGUYEN_LIEU) do
+                local co = inv[n[1]] and inv[n[1]].Count or 0
+                table.insert(nl, string.format("%s %s/%d", kyHieu[i], coKho and tostring(co) or "?", n[2]))
+            end
+            local giaTri = ghep(vo, "  ")
+            if #thieuVo > 0 then giaTri = giaTri .. "\n" .. table.concat(thieuVo, "\n") end
+            godFields = {
+                { name = string.format("⚔️ VÕ (%d/%d)", soVo, #MELEE), value = giaTri },
+                { name = "🧱 NGUYÊN LIỆU", value = ghep(nl, "   ") },
+                { name = "\226\128\139", value = string.format("💰 Beli  %d / %d\n💎 Frag  %d / %d",
+                    getData("Beli"), tongBeli, getData("Fragments"), tongFrag) },
+            }
+            hetGod = #lines
+        end
+    end
+    if chon(8) then
+        current = 8
+        local tongBeli, tongFrag = 0, 0
+        for _, name in ipairs(CONFIG.Melee) do
+            local mastery = meleeMastery(name) or (TEN_GAME[name] and meleeMastery(TEN_GAME[name]))
+            if mastery then
+                if CONFIG.MasteryMele > 0 then
+                    add(name .. " mastery", mastery, CONFIG.MasteryMele)
+                else
+                    text(need(true) .. " " .. name .. ": đã có")
+                end
+            else
+                local v = GIA_VO[name]
+                text(need(false) .. " " .. name .. ": chưa thấy")
+                text("      Cần: " .. v.can)
+                text("      Giá: " .. v.gia)
+                tongBeli, tongFrag = tongBeli + v.beli, tongFrag + v.frag
+                if name == "Sanguine Art" then
+                    for _, n in ipairs(NL_SANGUINE) do
+                        local co = inv[n[1]] and inv[n[1]].Count or (findTool(n[1]) and 1 or 0)
+                        text(string.format("      %s %s: %s / %d", co >= n[2] and "✅" or "❌", n[1],
+                            coKho and tostring(co) or "?", n[2]))
+                    end
+                end
+            end
+        end
+        for _, t in ipairs({ { "Beli", tongBeli }, { "Fragments", tongFrag } }) do
+            local now, goal = getData(t[1]), t[2]
+            if goal > 0 then
+                text(string.format("%s %s cần mua võ: %d / %d (thiếu %d)",
+                    now >= goal and "✅" or "❌", t[1], now, goal, math.max(goal - now, 0)))
+            end
+        end
+    end
+    if chon(9) then
+        current = 9
+        add("Level", getData("Level"), CONFIG.SoLevel)
+    end
+    if chon(2) then
+        current = 2
+        add("Beli", getData("Beli"), CONFIG.Beli)
+        add("Fragments", getData("Fragments"), CONFIG.Fragments)
+    end
+    if chon(3) then
+        current = 3
+        if inv[CONFIG.TenMu] or findTool(CONFIG.TenMu) or saved.owned[CONFIG.TenMu] then
+            add(CONFIG.TenMu, 1, 1)
+        else
+            text(need(false) .. " " .. CONFIG.TenMu .. (coKho and ": chưa có" or ": chưa rõ"))
+        end
+    end
+    if chon(4) then
+        current = 4
+        local item = inv[CONFIG.TenManh]
+        if coKho then
+            add(CONFIG.TenManh, item and (item.Count or 1) or 0, CONFIG.SoManh)
+        else
+            text(need(false) .. " " .. CONFIG.TenManh .. ": chưa rõ")
+        end
+    end
+    if chon(5) then
+        current = 5
+        gear = getGear()
+        if gear then
+            add("Race V4 gear", gear, CONFIG.SoGear)
+        else
+            text(need(false) .. " Race V4: chưa đọc được gear")
+        end
+    end
+    if chon(6) then
+        current = 6
+        add("Bounty/Honor", getBounty(), CONFIG.Bounty)
+    end
+    if chon(7) then
+        current = 7
+        for _, name in ipairs(CONFIG.Item) do
+            local item = inv[name]
+            local tool = findTool(name)
+            local level = tool and tool:FindFirstChild("Level")
+            if tool then
+                local m = level and level.Value or true
+                if saved.owned[name] ~= m then saved.owned[name] = m; save() end
+            end
+            local nho = saved.owned[name]
+            local co = item ~= nil or nho ~= nil
+            local live = level and level.Value
+            local mastery = live or (item and item.Mastery) or (type(nho) == "number" and nho or nil)
+            local extra = mastery and (" (mastery " .. mastery .. ")") or ""
+            if co and mastery and CONFIG.MasteryVuKhi > 0 then
+                add(name .. " mastery", mastery, CONFIG.MasteryVuKhi)
+            else
+                text(string.format("%s %s: %s%s", need(co), name, co and "đã có" or (coKho and "chưa có" or "chưa rõ"), extra))
+            end
+        end
+    end
+
+    local xong = {}
+    for _, n in ipairs(saved.chon) do
+        if counted[n] and not failed[n] then table.insert(xong, n) else done = false end
+    end
+    if pending > 0 then
+        if estimated == pending then
+            text("⏱ Dự đoán xong: " .. doiGio(lauNhat) .. " nữa (khoảng " .. os.date("%H:%M", os.time() + math.floor(lauNhat)) .. ")")
+        elseif estimated > 0 then
+            text("⏱ Phần đo được: " .. doiGio(lauNhat) .. ", còn " .. (pending - estimated) .. " mục chưa đoán được")
+        else
+            text("⏱ Dự đoán: chưa đủ dữ liệu")
+        end
+    end
+    if godFields then godConLai = table.concat(lines, "\n", hetGod + 1) end
+    return table.concat(lines, "\n"), done and total > 0, gear, xong,
+        total > 0 and math.floor(tongTiLe / total * 100) or 0,
+        pending > 0 and estimated == pending and lauNhat or nil
+end
+
+-- So candy dang co: do trong Data roi den kho do
+local daInData = false
+local function layCandy()
+    for _, ten in ipairs({ cfg.TenKeo or "Candy", "Candies", "Candy", "Christmas Candy", "ChristmasCandy" }) do
+        local v = data:FindFirstChild(ten)
+        if v and v:IsA("ValueBase") and tonumber(v.Value) then return tostring(v.Value) end
+        if khoCache[ten] and khoCache[ten].Count then return tostring(khoCache[ten].Count) end
+    end
+    if not daInData then -- in mot lan vao F9 de tim dung ten
+        daInData = true
+        for _, v in ipairs(data:GetChildren()) do
+            if v:IsA("ValueBase") then print("[Candy] Data." .. v.Name, v.Value) end
+        end
+    end
+    return "?"
+end
+
+local function dongCandy() -- chi hien khi Candy = true
+    return cfg.Candy == true and ("Candy: " .. layCandy() .. "\n") or ""
+end
+
+-- Bang hien thi
+buoc("B5: ve giao dien")
+local parent = gethui and gethui() or player:WaitForChild("PlayerGui")
+local old = parent:FindFirstChild("DuyboOrder")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "DuyboOrder"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true -- cho phep sat mep tren man hinh
+gui.DisplayOrder = 999
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- de nen island khong che bang
+pcall(function() gui.ScreenInsets = Enum.ScreenInsets.None end)
+gui.Parent = parent
+
+local version = 0
+local FONT = Enum.Font.Arcade -- chu pixel kieu Minecraft (doi thanh Oswald de ve nhu cu)
+local XAM_VIEN = Color3.fromRGB(125, 128, 136)
+local cao = math.clamp(workspace.CurrentCamera.ViewportSize.Y - 80, 220, 340) -- luon du cao de thay bang
+
+local function bo(obj, r)
+    Instance.new("UICorner", obj).CornerRadius = UDim.new(0, r)
+    local st = Instance.new("UIStroke", obj)
+    st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    st.Color = XAM_VIEN
+    st.Thickness = 1.5
+end
+
+local function chu(parentGui, text, size, color, y, h)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Position = UDim2.fromOffset(16, y)
+    l.Size = UDim2.new(1, -32, 0, h)
+    l.Font = FONT
+    l.TextSize = size
+    l.TextColor3 = color
+    l.Text = text
+    l.TextTruncate = Enum.TextTruncate.AtEnd
+    l.Parent = parentGui
+    return l
+end
+
+local frame = Instance.new("Frame")
+frame.AnchorPoint = Vector2.new(0.5, 0)
+frame.Position = UDim2.new(0.5, 0, 0, 52) -- ngay duoi dynamic island
+frame.Size = UDim2.fromOffset(360, cao)
+frame.BackgroundColor3 = Color3.new(1, 1, 1)
+frame.Active = true
+frame.Parent = gui
+bo(frame, 16)
+local nen = Instance.new("UIGradient", frame)
+nen.Rotation = 90
+nen.Color = ColorSequence.new(Color3.fromRGB(46, 47, 52), Color3.fromRGB(17, 17, 20))
+
+local tieuDe = chu(frame, "DUYBO HUB", 12, Color3.fromRGB(150, 153, 162), 8, 20)
+chu(frame, player.DisplayName .. "  (@" .. player.Name .. ")", 16, Color3.new(1, 1, 1), 28, 32)
+local dongDon = chu(frame, cfg.TenDon .. "  •  " .. cfg.MaDon, 13, Color3.fromRGB(200, 202, 210), 60, 26)
+
+local vach = Instance.new("Frame")
+vach.Position = UDim2.fromOffset(20, 92)
+vach.Size = UDim2.new(1, -40, 0, 1)
+vach.BorderSizePixel = 0
+vach.BackgroundColor3 = XAM_VIEN
+vach.Parent = frame
+
+local body = Instance.new("ScrollingFrame")
+body.Position = UDim2.fromOffset(16, 100)
+body.Size = UDim2.new(1, -32, 1, -110)
+body.BackgroundTransparency = 1
+body.BorderSizePixel = 0
+body.ScrollBarThickness = 3
+body.CanvasSize = UDim2.new()
+body.AutomaticCanvasSize = Enum.AutomaticSize.Y
+body.Parent = frame
+
+local label = Instance.new("TextLabel")
+label.Size = UDim2.new(1, -8, 0, 0)
+label.AutomaticSize = Enum.AutomaticSize.Y
+label.BackgroundTransparency = 1
+label.Font = FONT
+label.TextSize = 13
+label.TextColor3 = Color3.fromRGB(225, 226, 232)
+label.TextXAlignment = Enum.TextXAlignment.Left
+label.TextWrapped = true
+label.Text = "Đang tải..."
+label.Parent = body
+
+-- ===== Bang dang hinh anh =====
+local HINH = {
+    ["Godhuman"] = 89868620178310,
+    ["Superhuman"] = 87240235344762,
+    ["Death Step"] = 129333856507088,
+    ["Sharkman Karate"] = 136144759726739,
+    ["Electric Claw"] = 91463794755705,
+    ["Dragon Talon"] = 133361428526035,
+    ["Sanguine Art"] = 81651451176681,
+    ["Dark Step"] = 89813997700119,
+    ["Electric"] = 117509589537850,
+    ["Water Kung Fu"] = 138213291401316,
+    ["Dragon Breath"] = 115208059733468,
+    ["Cursed Dual Katana"] = 111306125957590,
+    ["Yama"] = 106626753169101,
+    ["Tushita"] = 105970419100401,
+    ["Fox Lamp"] = 94930423117937,
+    ["Shark Anchor"] = 80215182557758,
+    ["Dragonheart"] = 116627799149453,
+    ["Dragonstorm"] = 133668375963668,
+    ["Skull Guitar"] = 123903801096321,
+    ["Valkyrie Helm"] = 125633931104459,
+    ["Mirror Fractal"] = 131051466468682,
+    ["Beli"] = 83494641828950,
+    ["Fragments"] = 129527596426937,
+    ["Fish Tail"] = 115091475639538,
+    ["Magma Ore"] = 77457982198568,
+    ["Dragon Scale"] = 105124362091969,
+    ["Mystic Droplet"] = 121890926977579,
+    ["Leviathan Heart"] = 129123755941510,
+    ["Demonic Wisp"] = 95542433981265,
+    ["Vampire Fang"] = 117290813150208,
+    ["Dark Fragment"] = 140497596764656,
+}
+HINH["Candy"] = 137813076699228 -- ID anh Candy
+local TEN_HINH = {}
+for ten in pairs(HINH) do table.insert(TEN_HINH, ten) end
+table.sort(TEN_HINH, function(a, b) return #a > #b end) -- "Electric Claw" truoc "Electric"
+
+label.Visible = false -- chi lam nguon chu
+Instance.new("UIListLayout", body).Padding = UDim.new(0, 6)
+body:FindFirstChildOfClass("UIListLayout").SortOrder = Enum.SortOrder.LayoutOrder
+
+local function chuMoi(thuTu)
+    local l = label:Clone()
+    l.Visible, l.LayoutOrder, l.Text = true, thuTu, ""
+    l.Parent = body
+    return l
+end
+local luoi = Instance.new("Frame")
+luoi.LayoutOrder, luoi.BackgroundTransparency = 2, 1
+luoi.Size, luoi.AutomaticSize = UDim2.new(1, -8, 0, 0), Enum.AutomaticSize.Y
+luoi.Parent = body
+local kieuLuoi = Instance.new("UIListLayout", luoi)
+kieuLuoi.Padding = UDim.new(0, 4)
+kieuLuoi.SortOrder = Enum.SortOrder.LayoutOrder
+local conLaiChu = chuMoi(3)
+
+-- Tra ve: dau trang thai, ten mon (neu co hinh), phan chu con lai
+local function timMon(dong)
+    local s = dong:gsub("^%s+", "")
+    for _, dau in ipairs({ "✅", "⏳", "❌", "❔" }) do
+        if s:sub(1, #dau) == dau then
+            local sau = s:sub(#dau + 2)
+            for _, ten in ipairs(TEN_HINH) do
+                local tiep = sau:sub(#ten + 1, #ten + 1)
+                if sau:sub(1, #ten) == ten and (tiep == ":" or tiep == " " or tiep == "") then
+                    return dau, ten, sau
+                end
+            end
+            return dau, nil, sau
+        end
+    end
+end
+
+-- Huy hieu tron: xanh dau tich, do dau X, cam ba cham, xam dau hoi
+local MAU_DAU = { ["✅"] = Color3.fromRGB(48, 209, 88), ["❌"] = Color3.fromRGB(255, 69, 58),
+    ["⏳"] = Color3.fromRGB(255, 159, 10), ["❔"] = Color3.fromRGB(142, 142, 147) }
+-- Ve kieu pixel Minecraft: moi dau # la mot khoi 2x2
+local HINH_PIXEL = {
+    ["✅"] = { ".......", "......#", ".....##", "#...##.", "##.##..", ".###...", "..#...." },
+    ["❌"] = { "##...##", "###.###", ".#####.", "..###..", ".#####.", "###.###", "##...##" },
+    ["⏳"] = { "#######", ".#...#.", "..###..", "...#...", "..#.#..", ".#####.", "#######" },
+    ["❔"] = { ".#####.", "##...##", "....##.", "...##..", "...#...", ".......", "...#..." },
+}
+local function huyHieu(cha, dau)
+    local function khoiVuong(noi, x, y, w, h, mau)
+        local f = Instance.new("Frame")
+        f.Position, f.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h)
+        f.BackgroundColor3, f.BorderSizePixel = mau, 0
+        f.Parent = noi
+        return f
+    end
+    local o = khoiVuong(cha, 0, 3, 18, 18, MAU_DAU[dau])
+    khoiVuong(o, 0, 16, 18, 2, MAU_DAU[dau]:Lerp(Color3.new(), 0.45)) -- vien toi phia duoi
+    khoiVuong(o, 16, 0, 2, 18, MAU_DAU[dau]:Lerp(Color3.new(), 0.45))
+    for y, hang in ipairs(HINH_PIXEL[dau]) do
+        for x = 1, #hang do
+            if hang:sub(x, x) == "#" then
+                khoiVuong(o, x * 2 - 1, y * 2 - 1, 2, 2, Color3.new(1, 1, 1))
+            end
+        end
+    end
+end
+
+-- Thanh tien do: duoi 20% do, con lai xanh la
+local function toMau(chuoi)
+    return (chuoi:gsub("[^\n]+", function(dong)
+        local pt = tonumber(dong:match("(%d+)%%"))
+        if pt and (dong:find("▰") or dong:find("▱")) then
+            return string.format('<font color="%s">%s</font>', pt < 20 and "#FF453A" or "#30D158", dong)
+        end
+    end))
+end
+
+local function veLuoi()
+    local mon, khac, cuoi = {}, {}, nil
+    for dong in label.Text:gmatch("[^\n]+") do
+        local dau, ten, sau = timMon(dong)
+        if dong:find("^Candy: ") then -- dong Candy: khong co huy hieu
+            cuoi = nil
+            table.insert(mon, { ten = HINH["Candy"] and "Candy", dong = { dong } })
+        elseif dau then
+            cuoi = { ten = ten, dau = dau, dong = { sau } }
+            table.insert(mon, cuoi)
+        elseif cuoi and dong:sub(1, 4) == "    " then
+            table.insert(cuoi.dong, (dong:gsub("^%s+", "")))
+        else
+            cuoi = nil
+            table.insert(khac, dong)
+        end
+    end
+    for _, c in ipairs(luoi:GetChildren()) do
+        if c:IsA("GuiButton") then c:Destroy() end
+    end
+    -- Moi mon mot dong: hinh nho truoc, noi dung sau
+    for i, it in ipairs(mon) do
+        local o = Instance.new("TextButton")
+        o.LayoutOrder, o.Text, o.BorderSizePixel = i, "", 0
+        o.BackgroundTransparency, o.AutoButtonColor = 1, false
+        o.Size, o.AutomaticSize = UDim2.new(1, 0, 0, 26), Enum.AutomaticSize.Y
+        o.Parent = luoi
+        local x = 0
+        if it.dau then
+            huyHieu(o, it.dau)
+            x = 26
+        end
+        if it.ten then
+            local anh = Instance.new("ImageLabel")
+            anh.Position = UDim2.fromOffset(x > 0 and x - 2 or 0, 0)
+            anh.Size, anh.BackgroundTransparency = UDim2.fromOffset(24, 24), 1
+            -- rbxthumb doc duoc ca ID Decal lan ID Image
+            anh.Image = "rbxthumb://type=Asset&id=" .. string.format("%.0f", HINH[it.ten]) .. "&w=150&h=150"
+            anh.ImageTransparency = it.dau == "❌" and 0.55 or 0
+            anh.Parent = o
+            x = x > 0 and 54 or 30
+        end
+        local l = label:Clone()
+        l.RichText = true
+        l.Visible, l.Text = true, toMau(table.concat(it.dong, "\n"))
+        l.Position, l.Size = UDim2.fromOffset(x, 3), UDim2.new(1, -x, 0, 0)
+        l.TextSize = 12
+        l.Parent = o
+    end
+    conLaiChu.RichText = true
+    conLaiChu.Text = toMau(table.concat(khac, "\n"))
+end
+label:GetPropertyChangedSignal("Text"):Connect(veLuoi)
+veLuoi()
+
+-- Dynamic Island kieu iPhone: bam de no ra / thu lai
+local TweenService = game:GetService("TweenService")
+local dao = Instance.new("TextButton")
+dao.AnchorPoint = Vector2.new(0.5, 0)
+dao.Position = UDim2.new(0.5, 0, 0, 8)
+dao.Size = UDim2.fromOffset(220, 37)
+dao.BackgroundColor3 = Color3.new(0, 0, 0)
+dao.BorderSizePixel = 0
+dao.AutoButtonColor = false
+dao.ClipsDescendants = true
+dao.ZIndex = 10
+dao.Text = ""
+dao.Parent = gui
+Instance.new("UICorner", dao).CornerRadius = UDim.new(0, 40) -- thu nho thanh vien thuoc
+
+local function khoi(parent, pos, size, mau)
+    local f = Instance.new("Frame")
+    f.Position, f.Size, f.BackgroundColor3, f.BorderSizePixel = pos, size, mau, 0
+    f.Parent = parent
+    Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+    return f
+end
+local function nhan(parent, pos, size, co, canh)
+    local l = Instance.new("TextLabel")
+    l.Position, l.Size, l.BackgroundTransparency = pos, size, 1
+    l.Font, l.TextSize, l.TextColor3 = FONT, co, Color3.new(1, 1, 1)
+    l.TextXAlignment, l.Text = canh, ""
+    l.Parent = parent
+    return l
+end
+
+local XANH_IOS, DO_IOS = Color3.fromRGB(48, 209, 88), Color3.fromRGB(255, 69, 58)
+
+-- Dang thu nho: cham mau ben trai, % ben phai
+local nho = khoi(dao, UDim2.new(), UDim2.fromScale(1, 1), Color3.new())
+nho.BackgroundTransparency = 1
+-- Avatar + ten (an 3 ky tu cuoi) + % tien do
+local avatar = Instance.new("ImageLabel")
+avatar.Position, avatar.Size = UDim2.new(0, 5, 0.5, -14), UDim2.fromOffset(28, 28)
+avatar.BackgroundColor3, avatar.BorderSizePixel = Color3.fromRGB(44, 44, 46), 0
+avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150"
+avatar.Parent = nho
+Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
+local cham = khoi(nho, UDim2.new(0, 25, 0.5, 5), UDim2.fromOffset(9, 9), DO_IOS) -- goc avatar
+local tenAn = nhan(nho, UDim2.fromOffset(40, 0), UDim2.new(1, -96, 1, 0), 13, Enum.TextXAlignment.Left)
+tenAn.Text = player.Name:sub(1, math.max(#player.Name - 3, 0)) .. "***"
+tenAn.TextTruncate = Enum.TextTruncate.AtEnd
+-- Cuc pin kieu iPhone: than pin, phan day, nui ben phai
+local pin = khoi(nho, UDim2.new(1, -52, 0.5, -9), UDim2.fromOffset(38, 18), Color3.fromRGB(72, 72, 74))
+pin.ClipsDescendants = true
+pin:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
+local nuiPin = khoi(nho, UDim2.new(1, -13, 0.5, -3), UDim2.fromOffset(3, 6), Color3.fromRGB(72, 72, 74))
+local pinDay = khoi(pin, UDim2.new(), UDim2.fromScale(0, 1), XANH_IOS)
+pinDay:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
+local phanTramNho = nhan(pin, UDim2.new(), UDim2.fromScale(1, 1), 12, Enum.TextXAlignment.Center)
+phanTramNho.ZIndex = 2
+
+-- Bang nam ben trong island: no ra tu vien thuoc roi thu lai
+frame.Parent = dao
+frame.Position = UDim2.fromScale(0.5, 0)
+frame.BackgroundTransparency = 1 -- dung nen den bo tron cua island
+for _, c in ipairs(frame:GetChildren()) do
+    if c:IsA("UIStroke") or c:IsA("UIGradient") or c:IsA("UICorner") then c:Destroy() end
+end
+dao:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 32)
+
+local daoChu = tieuDe
+tieuDe.Size = UDim2.new(1, -176, 0, 20)
+local thanh = khoi(vach, UDim2.new(), UDim2.fromScale(0, 1), XANH_IOS)
+vach.Size = UDim2.new(1, -40, 0, 4)
+
+local function capNhatDao()
+    local s = daoChu.Text
+    local pt = tonumber(s:match("(%d+)%%"))
+    local loi = s:find("LỖI") ~= nil
+    phanTramNho.Text = loi and "!" or (pt and tostring(pt) or "--")
+    local mauPin = (pt or 0) < 20 and DO_IOS or XANH_IOS
+    pinDay.Size = UDim2.fromScale((pt or 0) / 100, 1)
+    pinDay.BackgroundColor3, thanh.BackgroundColor3 = mauPin, mauPin
+    cham.BackgroundColor3 = (saved.running and not loi) and XANH_IOS or DO_IOS
+    thanh.Size = UDim2.fromScale((pt or 0) / 100, 1)
+end
+daoChu:GetPropertyChangedSignal("Text"):Connect(capNhatDao)
+
+local moRong = false
+local function datMo(mo)
+    moRong = mo
+    nho.Visible, frame.Visible = not mo, mo
+    TweenService:Create(dao, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = mo and UDim2.fromOffset(360, cao) or UDim2.fromOffset(220, 37),
+    }):Play()
+    capNhatDao()
+end
+dao.Activated:Connect(function() datMo(not moRong) end)
+
+-- Bam phan dau bang de thu lai
+local nutThu = Instance.new("TextButton")
+nutThu.Size = UDim2.new(1, 0, 0, 92)
+nutThu.BackgroundTransparency = 1
+nutThu.Text = ""
+nutThu.ZIndex = 2
+nutThu.Parent = frame
+nutThu.Activated:Connect(function() datMo(false) end)
+datMo(true)
+buoc("B6: da ve xong bang")
+
+-- Tu lay do ra balo khi khong doc duoc kho
+local lastScan = 0
+local scanning = false
+local function quet()
+    if scanning or next(getInventory()) ~= nil then return end
+    local canQuet = {}
+    local function them(name)
+        if not saved.owned[name] and not findTool(name) then table.insert(canQuet, name) end
+    end
+    if chon(7) then
+        for _, name in ipairs(CONFIG.Item) do them(name) end
+    end
+    if chon(3) then them(CONFIG.TenMu) end
+    if #canQuet == 0 then return end
+    scanning = true
+    local truoc = {}
+    for _, noi in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+        for _, tool in ipairs(noi and noi:GetChildren() or {}) do
+            if tool:IsA("Tool") and (tool.ToolTip == "Sword" or tool.ToolTip == "Gun" or tool.ToolTip == "Wear") then
+                table.insert(truoc, tool.Name)
+            end
+        end
+    end
+    for _, name in ipairs(canQuet) do
+        invoke("LoadItem", name)
+        local t = 0
+        while not findTool(name) and t < 2 do t = t + task.wait(0.2) end
+        local tool = findTool(name)
+        if tool then
+            local level = tool:FindFirstChild("Level")
+            saved.owned[name] = level and level.Value or true
+        end
+    end
+    for _, name in ipairs(truoc) do invoke("LoadItem", name) end
+    save()
+    scanning = false
+end
+
+local start = os.time()
+local function thoiGian()
+    local t = os.time() - start
+    return string.format("%dh %dm", math.floor(t / 3600), math.floor(t % 3600 / 60))
+end
+
+local batDauDon = os.time()
+local choDen = 0 -- bi Discord gioi han thi cho
+
+local ttDiscord = "chưa gửi" -- hien tren bang de biet loi
+
+local function goi(method, url, payload)
+    local ok, res = pcall(httpRequest, {
+        Url = url,
+        Method = method,
+        Headers = { ["Content-Type"] = "application/json" },
+        Body = HttpService:JSONEncode(payload),
+    })
+    if not ok or not res then
+        ttDiscord = "lỗi gửi: " .. tostring(res)
+        return nil
+    end
+    if res.StatusCode >= 200 and res.StatusCode < 300 then
+        ttDiscord = "đã cập nhật lúc " .. os.date("%H:%M:%S")
+    else
+        ttDiscord = "lỗi " .. tostring(res.StatusCode)
+    end
+    if res.StatusCode == 429 then choDen = os.time() + 30 end
+    return res
+end
+
+local XANH, DO = 5763719, 15548997
+local matKetNoi, embedCu = false, nil
+
+-- 8000000 -> 8.000.000
+local function chamSo(s)
+    return (s:gsub("%d%d%d%d+", function(n)
+        return (n:reverse():gsub("(%d%d%d)", "%1."):reverse():gsub("^%.", ""))
+    end))
+end
+
+-- Chia noi dung bang thanh cac o: muc tieu, vo, nguyen lieu, tien
+local function chiaO(body)
+    local thuTu, nhom = {}, {}
+    local muc, can = "📋 MỤC TIÊU", nil
+    local function them(ten, dong)
+        if not nhom[ten] then
+            nhom[ten] = {}
+            table.insert(thuTu, ten)
+        end
+        table.insert(nhom[ten], dong)
+    end
+    for dong in body:gmatch("[^\n]+") do
+        if dong:find("^Nguyên liệu Godhuman") then
+            muc = "🧱 NGUYÊN LIỆU"
+        elseif dong:find("^Tổng cần") then
+            muc = "💰 TIỀN CẦN"
+        elseif dong:find("^⏱") then
+            -- thoi gian du doan da hien o dau tin
+        elseif dong:find("cần mua võ") then
+            them("💰 TIỀN CẦN", chamSo(dong))
+        elseif dong:find("^%s*Cần: ") then
+            can = dong:gsub("^%s*Cần: ", "")
+        elseif dong:find("^%s*Giá: ") then
+            them(muc, "└ " .. dong:gsub("^%s*Giá: ", "") .. (can and (" • " .. can) or ""))
+            can = nil
+        else
+            if dong:find("^  [^ ]") and muc ~= "🧱 NGUYÊN LIỆU" and muc ~= "💰 TIỀN CẦN" then
+                muc = "⚔️ VÕ"
+            elseif dong:sub(1, 1) ~= " " then
+                muc = "📋 MỤC TIÊU"
+            end
+            them(muc, chamSo((dong:gsub("^  ([^ ])", "%1"))))
+        end
+    end
+    local fields = {}
+    for _, ten in ipairs(thuTu) do
+        local khuc = ""
+        for _, dong in ipairs(nhom[ten]) do
+            if khuc ~= "" and #khuc + #dong > 1000 then -- Discord gioi han 1024 moi o
+                table.insert(fields, { name = ten, value = khuc })
+                khuc = ""
+            end
+            khuc = khuc == "" and dong or (khuc .. "\n" .. dong)
+        end
+        table.insert(fields, { name = ten, value = khuc })
+    end
+    return fields
+end
+
+-- Link anh avatar (Discord can link https)
+local anhAvatar
+local function layAvatar()
+    if anhAvatar then return anhAvatar end
+    pcall(function()
+        local res = httpRequest({ Method = "GET",
+            Url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. player.UserId .. "&size=150x150&format=Png" })
+        anhAvatar = HttpService:JSONDecode(res.Body).data[1].imageUrl
+    end)
+    return anhAvatar
+end
+
+local function capNhat(title, color, body, phanTram, conLai)
+    if matKetNoi then return false end -- giu nguyen trang thai do
+    if not httpRequest then
+        ttDiscord = "executor không hỗ trợ gửi (thiếu hàm request)"
+        return false
+    end
+    if os.time() < choDen then return false end
+    local dau = ""
+    if phanTram then
+        local o = math.floor(phanTram / 10)
+        dau = string.format("%s%s **%d%%**%s\n", string.rep("▰", o), string.rep("▱", 10 - o), phanTram,
+            conLai and ("  •  còn ~" .. doiGio(conLai)) or "")
+    end
+    local fields = chiaO(godFields and godConLai or body)
+    for i, o in ipairs(godFields or {}) do
+        table.insert(fields, i, { name = o.name, value = chamSo(o.value) })
+    end
+    local anh = layAvatar()
+    local payload = {
+        embeds = { {
+            title = title .. " • " .. cfg.TenDon .. " (" .. cfg.MaDon .. ")",
+            -- <t:...:R> Discord tu dem theo tung giay
+            description = string.format("%s⭐ Level **%d**%s\n🔄 Cập nhật <t:%d:R> (quá 2 phút là đã ngừng)\n⏱ Bắt đầu <t:%d:R>",
+                dau, getData("Level"), cfg.Candy == true and ("  •  🍬 Candy **" .. layCandy() .. "**") or "", os.time(), batDauDon),
+            color = color,
+            thumbnail = anh and { url = anh } or nil,
+            fields = fields,
+            footer = { text = "Duybo Hub • " .. player.Name:sub(1, math.max(#player.Name - 3, 0)) .. "***" },
+        } },
+    }
+    embedCu = payload.embeds[1]
+    if saved.msgId then
+        local res = goi("PATCH", CONFIG.Webhook .. "/messages/" .. saved.msgId, payload)
+        if res and res.StatusCode == 200 then return true end
+        if not res or res.StatusCode ~= 404 then return false end
+        saved.msgId = nil -- tin da bi xoa thi gui tin moi
+    end
+    local res = goi("POST", CONFIG.Webhook .. "?wait=true", payload)
+    if not res or res.StatusCode ~= 200 then return false end
+    local ok, data = pcall(HttpService.JSONDecode, HttpService, res.Body)
+    if ok and data.id then
+        saved.msgId = data.id
+        save()
+    end
+    return true
+end
+
+-- Gui tin canh bao, co tag neu config co DiscordID
+local function bao(msg)
+    local id = tostring(CONFIG.DiscordID or "")
+    goi("POST", CONFIG.Webhook, {
+        content = (id ~= "" and ("<@" .. id .. "> ") or "") .. msg,
+        allowed_mentions = id ~= "" and { users = { id } } or { parse = {} },
+    })
+end
+
+-- Ghi moc ban dau (de tom tat) va tra ve tong so lieu (de biet co tang khong)
+local function doSoLieu()
+    local mastery = {}
+    local function ghi(name, v)
+        if type(v) == "number" then mastery[name] = math.max(v, mastery[name] or 0) end
+    end
+    for name, v in pairs(saved.melee) do ghi(name, v) end
+    for name, v in pairs(saved.owned) do ghi(name, v) end
+    for name, it in pairs(khoCache) do ghi(name, it.Mastery) end
+    for _, noi in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+        for _, tool in ipairs(noi and noi:GetChildren() or {}) do
+            local level = tool:IsA("Tool") and tool:FindFirstChild("Level")
+            if level then ghi(tool.Name, level.Value) end
+        end
+    end
+    saved.start = saved.start or { t = os.time(), beli = getData("Beli"), frag = getData("Fragments"),
+        bounty = getBounty(), mastery = {} }
+    saved.start.level = saved.start.level or getData("Level")
+    local tong = getData("Beli") + getData("Fragments") + getBounty() + getData("Level")
+    for name, v in pairs(mastery) do
+        saved.start.mastery[name] = saved.start.mastery[name] or v
+        tong = tong + v
+    end
+    for _, it in pairs(khoCache) do tong = tong + (it.Count or 0) end
+    return tong, mastery
+end
+
+local function tomTat()
+    local _, mastery = doSoLieu()
+    local s = saved.start
+    local t = os.time() - s.t
+    local dong = {
+        string.format("⏱ Thời gian từ lúc bắt đầu: %dh %dm", math.floor(t / 3600), math.floor(t % 3600 / 60)),
+        string.format("⭐ Level: %d → %d", s.level, getData("Level")),
+        string.format("💰 Beli thay đổi: %+d", getData("Beli") - s.beli),
+        string.format("💎 Fragments thay đổi: %+d", getData("Fragments") - s.frag),
+        string.format("⚔️ Bounty/Honor thay đổi: %+d", getBounty() - s.bounty),
+    }
+    for name, v in pairs(mastery) do
+        local tang = v - (s.mastery[name] or v)
+        if tang > 0 and #dong < 20 then
+            table.insert(dong, string.format("📈 %s: +%d mastery (%d)", name, tang, v))
+        end
+    end
+    return table.concat(dong, "\n")
+end
+
+-- Nut man hinh tiet kiem (tat render 3D)
+local RunService = game:GetService("RunService")
+local tietKiem = false
+local nutTK = Instance.new("TextButton")
+nutTK.Position = UDim2.new(1, -144, 0, 12)
+nutTK.ZIndex = 3 -- nam tren nut thu bang
+nutTK.Size = UDim2.fromOffset(120, 22)
+nutTK.BackgroundColor3 = Color3.fromRGB(60, 62, 70)
+nutTK.Font = FONT
+nutTK.TextSize = 14
+nutTK.TextColor3 = Color3.new(1, 1, 1)
+nutTK.Parent = frame
+Instance.new("UICorner", nutTK).CornerRadius = UDim.new(0, 8)
+local function datTietKiem(bat)
+    tietKiem = bat
+    pcall(function() RunService:Set3dRenderingEnabled(not bat) end)
+    nutTK.Text = bat and "Tiết kiệm: BẬT" or "Tiết kiệm: TẮT"
+end
+datTietKiem(CONFIG.TietKiem == true)
+nutTK.Activated:Connect(function() datTietKiem(not tietKiem) end)
+gui.Destroying:Connect(function() datTietKiem(false) end)
+
+-- Chong AFK va bao mat ket noi
+if env.DuyboConns then
+    for _, conn in ipairs(env.DuyboConns) do conn:Disconnect() end
+end
+env.DuyboConns = {}
+local dangThoat = false
+
+if CONFIG.AntiAFK ~= false then
+    table.insert(env.DuyboConns, player.Idled:Connect(function()
+        pcall(function()
+            local vu = game:GetService("VirtualUser")
+            vu:CaptureController()
+            vu:ClickButton2(Vector2.new())
+        end)
+    end))
+end
+
+-- Mat ket noi hoac thoat game: chi doi tin cu sang do, khong gui tin moi
+local function doiDo(msg)
+    if matKetNoi or dangThoat or msg == "" or msg:find("Teleport") then return end
+    matKetNoi = true
+    if not (saved.msgId and embedCu) or saved.done then return end
+    embedCu.title = "🔴 KHÔNG HOẠT ĐỘNG | " .. cfg.TenDon .. " (" .. cfg.MaDon .. ")"
+    embedCu.color = DO
+    embedCu.description = embedCu.description .. string.format("\n🔴 Ngắt lúc <t:%d:R>: %s", os.time(), msg)
+    goi("PATCH", CONFIG.Webhook .. "/messages/" .. saved.msgId, { embeds = { embedCu } })
+end
+table.insert(env.DuyboConns, game:GetService("GuiService").ErrorMessageChanged:Connect(doiDo))
+-- Bam thoat server: thu doi sang do truoc khi game tat
+table.insert(env.DuyboConns, Players.PlayerRemoving:Connect(function(p)
+    if p == player then doiDo("thoát server") end
+end))
+
+task.spawn(function()
+    local last, lastVersion = 0, -1
+    local daCay = false
+    local soCu, lucTang, daBaoDung = nil, os.time(), false
+    while env.DuyboWebhookToken == token and gui.Parent do
+        if version ~= lastVersion or os.time() - last >= math.max(CONFIG.CapNhatGiay, 5) then
+            last = os.time()
+            if saved.running and (lastScan == 0 or (CONFIG.TuQuetPhut > 0 and os.time() - lastScan >= CONFIG.TuQuetPhut * 60)) then
+                lastScan = os.time()
+                local okQuet, err = pcall(quet)
+                if not okQuet then
+                    scanning = false
+                    warn("[Webhook]", err)
+                end
+            end
+            if label.Text == "Đang tải..." then label.Text = "Đang đọc kho đồ..." end
+            dongDon.Text = string.format("Lv.%d  •  %s  •  %s", getData("Level"), cfg.MaDon, cfg.TenDon)
+            local v = version
+            lastVersion = v
+            local ok, body, done, gear, xong, phanTram, conLai = pcall(check)
+            if not ok then
+                warn("[Webhook]", body)
+                label.Text = "LỖI: " .. tostring(body)
+                daoChu.Text = "DUYBO • LỖI"
+            elseif v == version then
+                label.Text = dongCandy() .. body .. "\n\nĐang gửi Discord..." -- hien ngay, khong cho webhook
+                -- loi khi gui Discord khong duoc lam dung bang
+                local okGui, loiGui = pcall(function()
+                if saved.running and not saved.done then
+                    local so = doSoLieu()
+                    save()
+                    local phut = CONFIG.KhongTangPhut or 20
+                    if so ~= soCu then
+                        if daBaoDung then bao("✅ Đơn " .. CONFIG.MaDon .. ": tiến độ đã chạy lại") end
+                        soCu, lucTang, daBaoDung = so, os.time(), false
+                    elseif phut > 0 and not done and not daBaoDung and os.time() - lucTang >= phut * 60 then
+                        daBaoDung = true
+                        bao(string.format("🛑 Đơn %s: %d phút không tăng tiến độ, kiểm tra script farm", CONFIG.MaDon, phut))
+                    end
+                    local title, color = "🟢 ĐANG CÀY", XANH
+                    if done then title, color = "🎉 ĐƠN ĐÃ XONG", 5763719 end
+                    if capNhat(title, color, body, phanTram, conLai) and done then
+                        saved.done = true
+                        save()
+                        bao("🎉 Đơn " .. CONFIG.MaDon .. " đã xong"
+                            .. (CONFIG.ThoatKhiXong and ", sẽ thoát game sau 10 giây" or "")
+                            .. "\n" .. tomTat())
+                        if CONFIG.ThoatKhiXong then
+                            daoChu.Text = "ĐƠN XONG • thoát sau 10s"
+                            task.wait(10)
+                            if env.DuyboWebhookToken == token then
+                                dangThoat = true
+                                pcall(function() game:Shutdown() end)
+                                task.wait(3) -- neu executor chan Shutdown thi kick
+                                player:Kick("[Duybo] Đơn đã xong")
+                            end
+                        end
+                    end
+                    daCay = true
+                elseif not saved.running and daCay and not saved.done then
+                    if capNhat("🔴 TẠM DỪNG", DO, body, phanTram) then daCay = false end
+                end
+                end)
+                if not okGui then
+                    ttDiscord = "lỗi: " .. tostring(loiGui)
+                    warn("[Webhook]", loiGui)
+                end
+
+                local status = "Chưa bắt đầu"
+                if #saved.chon == 0 then
+                    status = "Hãy chọn đơn"
+                elseif saved.running then
+                    status = "Đang treo"
+                    if done then status = saved.done and "Đã xong, đã báo Discord" or "Đã xong, GỬI WEBHOOK LỖI" end
+                end
+                label.Text = string.format("%s\n\n%s | %s\nDiscord: %s", dongCandy() .. body, status, thoiGian(),
+                    saved.done and "đơn đã báo xong, không gửi nữa" or ttDiscord)
+                if #saved.chon == 0 or not saved.running then
+                    daoChu.Text = "DUYBO • " .. status
+                else
+                    daoChu.Text = string.format("DUYBO • %d%%%s", phanTram,
+                        done and " • XONG" or (conLai and (" • còn " .. doiGio(conLai)) or ""))
+                end
+            end
+        end
+        task.wait(0.5)
+    end
+end)
