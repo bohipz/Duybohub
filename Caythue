@@ -536,7 +536,7 @@ pcall(function() gui.ScreenInsets = Enum.ScreenInsets.None end)
 gui.Parent = parent
 
 local version = 0
-local FONT = Enum.Font.Oswald -- chu cao, thon
+local FONT = Enum.Font.Arcade -- chu pixel kieu Minecraft (doi thanh Oswald de ve nhu cu)
 local XAM_VIEN = Color3.fromRGB(125, 128, 136)
 local cao = math.clamp(workspace.CurrentCamera.ViewportSize.Y - 80, 220, 340) -- luon du cao de thay bang
 
@@ -574,9 +574,9 @@ local nen = Instance.new("UIGradient", frame)
 nen.Rotation = 90
 nen.Color = ColorSequence.new(Color3.fromRGB(46, 47, 52), Color3.fromRGB(17, 17, 20))
 
-local tieuDe = chu(frame, "DUYBO HUB", 15, Color3.fromRGB(150, 153, 162), 8, 20)
-chu(frame, player.DisplayName .. "  (@" .. player.Name .. ")", 24, Color3.new(1, 1, 1), 28, 32)
-local dongDon = chu(frame, cfg.TenDon .. "  •  " .. cfg.MaDon, 18, Color3.fromRGB(200, 202, 210), 60, 26)
+local tieuDe = chu(frame, "DUYBO HUB", 12, Color3.fromRGB(150, 153, 162), 8, 20)
+chu(frame, player.DisplayName .. "  (@" .. player.Name .. ")", 16, Color3.new(1, 1, 1), 28, 32)
+local dongDon = chu(frame, cfg.TenDon .. "  •  " .. cfg.MaDon, 13, Color3.fromRGB(200, 202, 210), 60, 26)
 
 local vach = Instance.new("Frame")
 vach.Position = UDim2.fromOffset(20, 92)
@@ -600,7 +600,7 @@ label.Size = UDim2.new(1, -8, 0, 0)
 label.AutomaticSize = Enum.AutomaticSize.Y
 label.BackgroundTransparency = 1
 label.Font = FONT
-label.TextSize = 16
+label.TextSize = 13
 label.TextColor3 = Color3.fromRGB(225, 226, 232)
 label.TextXAlignment = Enum.TextXAlignment.Left
 label.TextWrapped = true
@@ -684,34 +684,30 @@ end
 -- Huy hieu tron: xanh dau tich, do dau X, cam ba cham, xam dau hoi
 local MAU_DAU = { ["✅"] = Color3.fromRGB(48, 209, 88), ["❌"] = Color3.fromRGB(255, 69, 58),
     ["⏳"] = Color3.fromRGB(255, 159, 10), ["❔"] = Color3.fromRGB(142, 142, 147) }
+-- Ve kieu pixel Minecraft: moi dau # la mot khoi 2x2
+local HINH_PIXEL = {
+    ["✅"] = { ".......", "......#", ".....##", "#...##.", "##.##..", ".###...", "..#...." },
+    ["❌"] = { "##...##", "###.###", ".#####.", "..###..", ".#####.", "###.###", "##...##" },
+    ["⏳"] = { "#######", ".#...#.", "..###..", "...#...", "..#.#..", ".#####.", "#######" },
+    ["❔"] = { ".#####.", "##...##", "....##.", "...##..", "...#...", ".......", "...#..." },
+}
 local function huyHieu(cha, dau)
-    local function manh(noi, x, y, w, h, goc, mau)
+    local function khoiVuong(noi, x, y, w, h, mau)
         local f = Instance.new("Frame")
-        f.AnchorPoint = Vector2.new(0.5, 0.5)
-        f.Position, f.Size, f.Rotation = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), goc
+        f.Position, f.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h)
         f.BackgroundColor3, f.BorderSizePixel = mau, 0
         f.Parent = noi
-        Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
         return f
     end
-    local tron = manh(cha, 9, 12, 18, 18, 0, Color3.new(1, 1, 1))
-    local g = Instance.new("UIGradient", tron) -- sang o tren, dam o duoi
-    g.Rotation = 90
-    g.Color = ColorSequence.new(MAU_DAU[dau]:Lerp(Color3.new(1, 1, 1), 0.2), MAU_DAU[dau])
-    local trang = Color3.new(1, 1, 1)
-    if dau == "✅" then
-        manh(tron, 6.5, 10.5, 6, 2.5, 45, trang)
-        manh(tron, 10.8, 9, 10, 2.5, -50, trang)
-    elseif dau == "❌" then
-        manh(tron, 9, 9, 10, 2.5, 45, trang)
-        manh(tron, 9, 9, 10, 2.5, -45, trang)
-    elseif dau == "⏳" then
-        for i = -1, 1 do manh(tron, 9 + i * 4.5, 9, 3, 3, 0, trang) end
-    else
-        local l = Instance.new("TextLabel")
-        l.Size, l.BackgroundTransparency = UDim2.fromScale(1, 1), 1
-        l.Font, l.TextSize, l.TextColor3, l.Text = Enum.Font.GothamBold, 12, trang, "?"
-        l.Parent = tron
+    local o = khoiVuong(cha, 0, 3, 18, 18, MAU_DAU[dau])
+    khoiVuong(o, 0, 16, 18, 2, MAU_DAU[dau]:Lerp(Color3.new(), 0.45)) -- vien toi phia duoi
+    khoiVuong(o, 16, 0, 2, 18, MAU_DAU[dau]:Lerp(Color3.new(), 0.45))
+    for y, hang in ipairs(HINH_PIXEL[dau]) do
+        for x = 1, #hang do
+            if hang:sub(x, x) == "#" then
+                khoiVuong(o, x * 2 - 1, y * 2 - 1, 2, 2, Color3.new(1, 1, 1))
+            end
+        end
     end
 end
 
@@ -765,7 +761,7 @@ local function veLuoi()
         l.RichText = true
         l.Visible, l.Text = true, toMau(table.concat(it.dong, "\n"))
         l.Position, l.Size = UDim2.fromOffset(x, 3), UDim2.new(1, -x, 0, 0)
-        l.TextSize = 14
+        l.TextSize = 12
         l.Parent = o
     end
     conLaiChu.RichText = true
@@ -799,7 +795,7 @@ end
 local function nhan(parent, pos, size, co, canh)
     local l = Instance.new("TextLabel")
     l.Position, l.Size, l.BackgroundTransparency = pos, size, 1
-    l.Font, l.TextSize, l.TextColor3 = Enum.Font.GothamBold, co, Color3.new(1, 1, 1)
+    l.Font, l.TextSize, l.TextColor3 = FONT, co, Color3.new(1, 1, 1)
     l.TextXAlignment, l.Text = canh, ""
     l.Parent = parent
     return l
