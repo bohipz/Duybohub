@@ -123,6 +123,8 @@ for _, name in ipairs(VO_RIENG) do
 end
 CONFIG.MasteryMele = cfg.MasteryMele or 400
 if #CONFIG.Melee > 0 then table.insert(CONFIG.Chon, 8) end
+CONFIG.SoLevel = cfg.SoLevel or 0 -- muc tieu level, 0 = chi hien level
+if CONFIG.SoLevel > 0 then table.insert(CONFIG.Chon, 9) end
 
 -- Luu mastery melee va gear da bao (theo tai khoan + ma don)
 local FILE = "Duybo_" .. player.UserId .. "_" .. CONFIG.MaDon .. ".json"
@@ -131,6 +133,7 @@ local sig = table.concat({
     CONFIG.Beli, CONFIG.Fragments, CONFIG.Bounty, CONFIG.MasteryVuKhi, CONFIG.MasteryGodhuman,
     CONFIG.TenMu, CONFIG.TenManh, CONFIG.SoManh, CONFIG.SoGear, CONFIG.MasteryMele,
 }, "|")
+if CONFIG.SoLevel > 0 then sig = sig .. "|L" .. CONFIG.SoLevel end
 local saved = { melee = {}, owned = {}, done = false }
 pcall(function()
     if isfile and isfile(FILE) then
@@ -437,6 +440,10 @@ local function check()
             end
         end
     end
+    if chon(9) then
+        current = 9
+        add("Level", getData("Level"), CONFIG.SoLevel)
+    end
     if chon(2) then
         current = 2
         add("Beli", getData("Beli"), CONFIG.Beli)
@@ -569,7 +576,7 @@ nen.Color = ColorSequence.new(Color3.fromRGB(46, 47, 52), Color3.fromRGB(17, 17,
 
 local tieuDe = chu(frame, "DUYBO HUB", 15, Color3.fromRGB(150, 153, 162), 8, 20)
 chu(frame, player.DisplayName .. "  (@" .. player.Name .. ")", 24, Color3.new(1, 1, 1), 28, 32)
-chu(frame, cfg.TenDon .. "  •  " .. cfg.MaDon, 18, Color3.fromRGB(200, 202, 210), 60, 26)
+local dongDon = chu(frame, cfg.TenDon .. "  •  " .. cfg.MaDon, 18, Color3.fromRGB(200, 202, 210), 60, 26)
 
 local vach = Instance.new("Frame")
 vach.Position = UDim2.fromOffset(20, 92)
@@ -657,6 +664,7 @@ kieuLuoi.Padding = UDim.new(0, 4)
 kieuLuoi.SortOrder = Enum.SortOrder.LayoutOrder
 local conLaiChu = chuMoi(3)
 
+-- Tra ve: dau trang thai, ten mon (neu co hinh), phan chu con lai
 local function timMon(dong)
     local s = dong:gsub("^%s+", "")
     for _, dau in ipairs({ "✅", "⏳", "❌", "❔" }) do
@@ -665,10 +673,45 @@ local function timMon(dong)
             for _, ten in ipairs(TEN_HINH) do
                 local tiep = sau:sub(#ten + 1, #ten + 1)
                 if sau:sub(1, #ten) == ten and (tiep == ":" or tiep == " " or tiep == "") then
-                    return ten, dau
+                    return dau, ten, sau
                 end
             end
+            return dau, nil, sau
         end
+    end
+end
+
+-- Huy hieu tron: xanh dau tich, do dau X, cam ba cham, xam dau hoi
+local MAU_DAU = { ["✅"] = Color3.fromRGB(48, 209, 88), ["❌"] = Color3.fromRGB(255, 69, 58),
+    ["⏳"] = Color3.fromRGB(255, 159, 10), ["❔"] = Color3.fromRGB(142, 142, 147) }
+local function huyHieu(cha, dau)
+    local function manh(noi, x, y, w, h, goc, mau)
+        local f = Instance.new("Frame")
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.Position, f.Size, f.Rotation = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), goc
+        f.BackgroundColor3, f.BorderSizePixel = mau, 0
+        f.Parent = noi
+        Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+        return f
+    end
+    local tron = manh(cha, 9, 12, 18, 18, 0, Color3.new(1, 1, 1))
+    local g = Instance.new("UIGradient", tron) -- sang o tren, dam o duoi
+    g.Rotation = 90
+    g.Color = ColorSequence.new(MAU_DAU[dau]:Lerp(Color3.new(1, 1, 1), 0.2), MAU_DAU[dau])
+    local trang = Color3.new(1, 1, 1)
+    if dau == "✅" then
+        manh(tron, 6.5, 10.5, 6, 2.5, 45, trang)
+        manh(tron, 10.8, 9, 10, 2.5, -50, trang)
+    elseif dau == "❌" then
+        manh(tron, 9, 9, 10, 2.5, 45, trang)
+        manh(tron, 9, 9, 10, 2.5, -45, trang)
+    elseif dau == "⏳" then
+        for i = -1, 1 do manh(tron, 9 + i * 4.5, 9, 3, 3, 0, trang) end
+    else
+        local l = Instance.new("TextLabel")
+        l.Size, l.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+        l.Font, l.TextSize, l.TextColor3, l.Text = Enum.Font.GothamBold, 12, trang, "?"
+        l.Parent = tron
     end
 end
 
@@ -685,9 +728,9 @@ end
 local function veLuoi()
     local mon, khac, cuoi = {}, {}, nil
     for dong in label.Text:gmatch("[^\n]+") do
-        local ten, dau = timMon(dong)
-        if ten then
-            cuoi = { ten = ten, dau = dau, dong = { (dong:gsub("^%s+", "")) } }
+        local dau, ten, sau = timMon(dong)
+        if dau then
+            cuoi = { ten = ten, dau = dau, dong = { sau } }
             table.insert(mon, cuoi)
         elseif cuoi and dong:sub(1, 4) == "    " then
             table.insert(cuoi.dong, (dong:gsub("^%s+", "")))
@@ -706,16 +749,22 @@ local function veLuoi()
         o.BackgroundTransparency, o.AutoButtonColor = 1, false
         o.Size, o.AutomaticSize = UDim2.new(1, 0, 0, 26), Enum.AutomaticSize.Y
         o.Parent = luoi
-        local anh = Instance.new("ImageLabel")
-        anh.Size, anh.BackgroundTransparency = UDim2.fromOffset(24, 24), 1
-        -- rbxthumb doc duoc ca ID Decal lan ID Image
-        anh.Image = "rbxthumb://type=Asset&id=" .. string.format("%.0f", HINH[it.ten]) .. "&w=150&h=150"
-        anh.ImageTransparency = it.dau == "❌" and 0.55 or 0
-        anh.Parent = o
+        huyHieu(o, it.dau)
+        local x = 26
+        if it.ten then
+            local anh = Instance.new("ImageLabel")
+            anh.Position = UDim2.fromOffset(24, 0)
+            anh.Size, anh.BackgroundTransparency = UDim2.fromOffset(24, 24), 1
+            -- rbxthumb doc duoc ca ID Decal lan ID Image
+            anh.Image = "rbxthumb://type=Asset&id=" .. string.format("%.0f", HINH[it.ten]) .. "&w=150&h=150"
+            anh.ImageTransparency = it.dau == "❌" and 0.55 or 0
+            anh.Parent = o
+            x = 54
+        end
         local l = label:Clone()
         l.RichText = true
         l.Visible, l.Text = true, toMau(table.concat(it.dong, "\n"))
-        l.Position, l.Size = UDim2.fromOffset(32, 3), UDim2.new(1, -32, 0, 0)
+        l.Position, l.Size = UDim2.fromOffset(x, 3), UDim2.new(1, -x, 0, 0)
         l.TextSize = 14
         l.Parent = o
     end
@@ -992,7 +1041,8 @@ local function capNhat(title, color, body, phanTram, conLai)
         embeds = { {
             title = title .. " • " .. cfg.TenDon .. " (" .. cfg.MaDon .. ")",
             -- <t:...:R> Discord tu dem theo tung giay
-            description = string.format("%s🔄 Cập nhật <t:%d:R> (quá 2 phút là đã ngừng)\n⏱ Bắt đầu <t:%d:R>", dau, os.time(), batDauDon),
+            description = string.format("%s⭐ Level **%d**\n🔄 Cập nhật <t:%d:R> (quá 2 phút là đã ngừng)\n⏱ Bắt đầu <t:%d:R>",
+                dau, getData("Level"), os.time(), batDauDon),
             color = color,
             thumbnail = anh and { url = anh } or nil,
             fields = fields,
@@ -1042,7 +1092,8 @@ local function doSoLieu()
     end
     saved.start = saved.start or { t = os.time(), beli = getData("Beli"), frag = getData("Fragments"),
         bounty = getBounty(), mastery = {} }
-    local tong = getData("Beli") + getData("Fragments") + getBounty()
+    saved.start.level = saved.start.level or getData("Level")
+    local tong = getData("Beli") + getData("Fragments") + getBounty() + getData("Level")
     for name, v in pairs(mastery) do
         saved.start.mastery[name] = saved.start.mastery[name] or v
         tong = tong + v
@@ -1057,6 +1108,7 @@ local function tomTat()
     local t = os.time() - s.t
     local dong = {
         string.format("⏱ Thời gian từ lúc bắt đầu: %dh %dm", math.floor(t / 3600), math.floor(t % 3600 / 60)),
+        string.format("⭐ Level: %d → %d", s.level, getData("Level")),
         string.format("💰 Beli thay đổi: %+d", getData("Beli") - s.beli),
         string.format("💎 Fragments thay đổi: %+d", getData("Fragments") - s.frag),
         string.format("⚔️ Bounty/Honor thay đổi: %+d", getBounty() - s.bounty),
@@ -1141,6 +1193,7 @@ task.spawn(function()
                 end
             end
             if label.Text == "Đang tải..." then label.Text = "Đang đọc kho đồ..." end
+            dongDon.Text = string.format("%s  •  %s  •  Lv. %d", cfg.TenDon, cfg.MaDon, getData("Level"))
             local v = version
             lastVersion = v
             local ok, body, done, gear, xong, phanTram, conLai = pcall(check)
