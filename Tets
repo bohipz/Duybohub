@@ -380,14 +380,7 @@ local function check()
             mat("Beli", getData("Beli"), tongBeli)
             mat("Fragments", getData("Fragments"), tongFrag)
 
-            -- Ban gon cho Discord: 2 muc moi dong
-            local function ghep(ds, cach)
-                local dong = {}
-                for i = 1, #ds, 2 do
-                    table.insert(dong, ds[i] .. (ds[i + 1] and (cach .. ds[i + 1]) or ""))
-                end
-                return table.concat(dong, "\n")
-            end
+            -- Ban gon cho Discord: moi muc mot dong
             local vo, thieuVo, soVo = {}, {}, 0
             for _, name in ipairs(MELEE) do
                 local mas = meleeMastery(name)
@@ -397,7 +390,7 @@ local function check()
                     table.insert(vo, mas >= 400 and ("✅ " .. ngan) or string.format("⏳ %s %d/400", ngan, mas))
                 else
                     table.insert(vo, "❌ " .. ngan)
-                    table.insert(thieuVo, "└ " .. ngan .. ": " .. GIA_VO[name].gia .. " • " .. GIA_VO[name].can)
+                    table.insert(thieuVo, "**" .. ngan .. "**\n└ Giá: " .. GIA_VO[name].gia .. "\n└ Cần: " .. GIA_VO[name].can)
                 end
             end
             local nl = {}
@@ -406,11 +399,11 @@ local function check()
                 local co = inv[n[1]] and inv[n[1]].Count or 0
                 table.insert(nl, string.format("%s %s/%d", kyHieu[i], coKho and tostring(co) or "?", n[2]))
             end
-            local giaTri = ghep(vo, "  ")
-            if #thieuVo > 0 then giaTri = giaTri .. "\n" .. table.concat(thieuVo, "\n") end
+            local giaTri = table.concat(vo, "\n") -- moi vo mot dong
+            if #thieuVo > 0 then giaTri = giaTri .. "\n\n" .. table.concat(thieuVo, "\n\n") end
             godFields = {
                 { name = string.format("⚔️ VÕ (%d/%d)", soVo, #MELEE), value = giaTri },
-                { name = "🧱 NGUYÊN LIỆU", value = ghep(nl, "   ") },
+                { name = "🧱 NGUYÊN LIỆU", value = table.concat(nl, "\n") },
                 { name = "\226\128\139", value = string.format("💰 Beli  %d / %d\n💎 Frag  %d / %d",
                     getData("Beli"), tongBeli, getData("Fragments"), tongFrag) },
             }
@@ -694,7 +687,7 @@ luoi.LayoutOrder, luoi.BackgroundTransparency = 2, 1
 luoi.Size, luoi.AutomaticSize = UDim2.new(1, -8, 0, 0), Enum.AutomaticSize.Y
 luoi.Parent = body
 local kieuLuoi = Instance.new("UIListLayout", luoi)
-kieuLuoi.Padding = UDim.new(0, 4)
+kieuLuoi.Padding = UDim.new(0, 6)
 kieuLuoi.SortOrder = Enum.SortOrder.LayoutOrder
 local conLaiChu = chuMoi(3)
 
@@ -755,6 +748,7 @@ local function toMau(chuoi)
     end))
 end
 
+local TextService = game:GetService("TextService")
 local function veLuoi()
     local mon, khac, cuoi = {}, {}, nil
     for dong in label.Text:gmatch("[^\n]+") do
@@ -779,9 +773,11 @@ local function veLuoi()
     for i, it in ipairs(mon) do
         local o = Instance.new("TextButton")
         o.LayoutOrder, o.Text, o.BorderSizePixel = i, "", 0
-        o.BackgroundTransparency, o.AutoButtonColor = 1, false
-        o.Size, o.AutomaticSize = UDim2.new(1, 0, 0, 26), Enum.AutomaticSize.Y
+        o.BackgroundColor3, o.AutoButtonColor = Color3.fromRGB(34, 34, 38), false
         o.Parent = luoi
+        Instance.new("UICorner", o).CornerRadius = UDim.new(0, 8)
+        local le = Instance.new("UIPadding", o) -- le trong cua o
+        le.PaddingTop, le.PaddingLeft = UDim.new(0, 4), UDim.new(0, 6)
         local x = 0
         if it.dau then
             huyHieu(o, it.dau)
@@ -799,10 +795,17 @@ local function veLuoi()
         end
         local l = label:Clone()
         l.RichText = true
-        l.Visible, l.Text = true, toMau(table.concat(it.dong, "\n"))
-        l.Position, l.Size = UDim2.fromOffset(x, 3), UDim2.new(1, -x, 0, 0)
-        l.TextSize = 12
+        local chuGoc = table.concat(it.dong, "\n")
+        -- tu tinh chieu cao (khong dung AutomaticSize) de cac o khong de len nhau
+        l.Font, l.TextSize, l.AutomaticSize = Enum.Font.GothamMedium, 13, Enum.AutomaticSize.None
+        l.TextYAlignment = Enum.TextYAlignment.Top
+        local rong = 300 - x
+        local cao2 = math.ceil(TextService:GetTextSize(chuGoc, 13, Enum.Font.GothamMedium,
+            Vector2.new(rong, 10000)).Y * 1.15)
+        l.Visible, l.Text = true, toMau(chuGoc)
+        l.Position, l.Size = UDim2.fromOffset(x, 4), UDim2.fromOffset(rong, cao2)
         l.Parent = o
+        o.Size = UDim2.new(1, 0, 0, math.max(34, cao2 + 14))
     end
     conLaiChu.RichText = true
     conLaiChu.Text = toMau(table.concat(khac, "\n"))
@@ -1018,7 +1021,7 @@ local function chiaO(body)
         elseif dong:find("^%s*Cần: ") then
             can = dong:gsub("^%s*Cần: ", "")
         elseif dong:find("^%s*Giá: ") then
-            them(muc, "└ " .. dong:gsub("^%s*Giá: ", "") .. (can and (" • " .. can) or ""))
+            them(muc, "└ Giá: " .. dong:gsub("^%s*Giá: ", "") .. (can and ("\n└ Cần: " .. can) or ""))
             can = nil
         else
             if dong:find("^  [^ ]") and muc ~= "🧱 NGUYÊN LIỆU" and muc ~= "💰 TIỀN CẦN" then
@@ -1026,7 +1029,8 @@ local function chiaO(body)
             elseif dong:sub(1, 1) ~= " " then
                 muc = "📋 MỤC TIÊU"
             end
-            them(muc, chamSo((dong:gsub("^  ([^ ])", "%1"))))
+            local moi = dong:find("^✅") or dong:find("^⏳") or dong:find("^❌")
+            them(muc, (moi and nhom[muc] and "\n" or "") .. chamSo((dong:gsub("^  ([^ ])", "%1"))))
         end
     end
     local fields = {}
