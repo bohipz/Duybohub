@@ -34,6 +34,9 @@ for n, bat in ipairs({
     if bat then table.insert(CONFIG.Chon, n) end
 end
 
+-- WEBHOOK KENH CO DINH (dan link vao giua 2 dau ngoac kep), config khong doi duoc
+local WEBHOOK_CHINH = "https://discord.com/api/webhooks/1587846029334675547/cYDawlZ660NOO6Dr4Kwv6fueNET_J-_sYg2yye6KYw8ce-VHBoQcQRzGT8rXVXrfU-Ti"
+
 local MELEE = { "Superhuman", "Death Step", "Sharkman Karate", "Electric Claw", "Dragon Talon" }
 -- Gia mua va dieu kien tung vo (game co the doi, sua o day)
 local GIA_VO = {
@@ -152,6 +155,7 @@ pcall(function()
         saved.melee = t.melee or {}
         saved.owned = t.owned or {}
         saved.msgId = t.msgId
+        saved.msgId2 = t.msgId2 -- tin ben kenh co dinh
         if t.sig == sig then
             saved.done = t.done or false
             saved.start = t.start
@@ -160,6 +164,15 @@ pcall(function()
     end
 end)
 saved.sig, saved.chon, saved.sent, saved.running = sig, CONFIG.Chon, {}, true
+cfg.NoiDung = cfg.NoiDung or ""
+local donGoc = cfg.TenDon .. "|" .. cfg.NoiDung -- ban trong config
+pcall(function()
+    local t = HttpService:JSONDecode(readfile(FILE))
+    if t.donBot and t.donBot.goc == donGoc then
+        saved.donBot = t.donBot
+        cfg.TenDon, cfg.NoiDung = t.donBot.ten, t.donBot.noiDung
+    end
+end)
 local function save()
     pcall(function() writefile(FILE, HttpService:JSONEncode(saved)) end)
 end
@@ -543,7 +556,8 @@ local function layCandy()
 end
 
 local function dongCandy() -- chi hien khi Candy = true
-    return cfg.Candy == true and ("Candy: " .. layCandy() .. "\n") or ""
+    return ((cfg.NoiDung ~= "") and ("Ghi chú: " .. cfg.NoiDung .. "\n") or "")
+        .. (cfg.Candy == true and ("Candy: " .. layCandy() .. "\n") or "")
 end
 
 -- Bang hien thi
@@ -1060,6 +1074,41 @@ local function layAvatar()
     return anhAvatar
 end
 
+-- Gui sang kenh co dinh: chay rieng, loi ben nay khong anh huong webhook trong config
+local choPhu, dangGuiPhu = 0, false
+local function guiPhu(method, duoi, payload)
+    local ok, res = pcall(httpRequest, {
+        Url = WEBHOOK_CHINH .. duoi,
+        Method = method,
+        Headers = { ["Content-Type"] = "application/json" },
+        Body = HttpService:JSONEncode(payload),
+    })
+    if ok and res and res.StatusCode == 429 then choPhu = os.time() + 30 end
+    return ok and res or nil
+end
+local function coPhu()
+    return WEBHOOK_CHINH ~= "" and WEBHOOK_CHINH ~= CONFIG.Webhook and httpRequest ~= nil
+end
+local function capNhatPhu(payload)
+    if not coPhu() or dangGuiPhu or os.time() < choPhu then return end
+    dangGuiPhu = true
+    task.spawn(function()
+        pcall(function()
+            if saved.msgId2 then
+                local res = guiPhu("PATCH", "/messages/" .. saved.msgId2, payload)
+                if not res or res.StatusCode ~= 404 then return end
+                saved.msgId2 = nil
+            end
+            local res = guiPhu("POST", "?wait=true", payload)
+            if res and res.StatusCode == 200 then
+                saved.msgId2 = HttpService:JSONDecode(res.Body).id
+                save()
+            end
+        end)
+        dangGuiPhu = false
+    end)
+end
+
 local function capNhat(title, color, body, phanTram, conLai)
     if matKetNoi then return false end -- giu nguyen trang thai do
     if not httpRequest then
@@ -1074,6 +1123,7 @@ local function capNhat(title, color, body, phanTram, conLai)
             conLai and ("  •  còn ~" .. doiGio(conLai)) or "")
     end
     local fields = chiaO(godFields and godConLai or body)
+    if cfg.NoiDung ~= "" then dau = dau .. "📝 " .. cfg.NoiDung .. "\n" end
     for i, o in ipairs(godFields or {}) do
         table.insert(fields, i, { name = o.name, value = chamSo(o.value) })
     end
@@ -1091,6 +1141,7 @@ local function capNhat(title, color, body, phanTram, conLai)
         } },
     }
     embedCu = payload.embeds[1]
+    capNhatPhu(payload)
     if saved.msgId then
         local res = goi("PATCH", CONFIG.Webhook .. "/messages/" .. saved.msgId, payload)
         if res and res.StatusCode == 200 then return true end
@@ -1110,6 +1161,9 @@ end
 -- Gui tin canh bao, co tag neu config co DiscordID
 local function bao(msg)
     local id = tostring(CONFIG.DiscordID or "")
+    if coPhu() then
+        task.spawn(guiPhu, "POST", "", { content = msg, allowed_mentions = { parse = {} } })
+    end
     goi("POST", CONFIG.Webhook, {
         content = (id ~= "" and ("<@" .. id .. "> ") or "") .. msg,
         allowed_mentions = id ~= "" and { users = { id } } or { parse = {} },
@@ -1206,11 +1260,14 @@ end
 local function doiDo(msg)
     if matKetNoi or dangThoat or msg == "" or msg:find("Teleport") then return end
     matKetNoi = true
-    if not (saved.msgId and embedCu) or saved.done then return end
+    if not embedCu or saved.done then return end
     embedCu.title = "🔴 KHÔNG HOẠT ĐỘNG | " .. cfg.TenDon .. " (" .. cfg.MaDon .. ")"
     embedCu.color = DO
     embedCu.description = embedCu.description .. string.format("\n🔴 Ngắt lúc <t:%d:R>: %s", os.time(), msg)
-    goi("PATCH", CONFIG.Webhook .. "/messages/" .. saved.msgId, { embeds = { embedCu } })
+    capNhatPhu({ embeds = { embedCu } })
+    if saved.msgId then
+        goi("PATCH", CONFIG.Webhook .. "/messages/" .. saved.msgId, { embeds = { embedCu } })
+    end
 end
 table.insert(env.DuyboConns, game:GetService("GuiService").ErrorMessageChanged:Connect(doiDo))
 -- Bam thoat server: thu doi sang do truoc khi game tat
@@ -1306,3 +1363,41 @@ task.spawn(function()
         task.wait(0.5)
     end
 end)
+
+-- ===== Bot dieu khien (BotURL = "" la tat). Webhook khong di qua bot =====
+local botURL = tostring(cfg.BotURL or ""):gsub("/+$", "")
+if botURL ~= "" and httpRequest then
+    task.spawn(function()
+        while gui.Parent and env.DuyboWebhookToken == token do
+            local ok, err = pcall(function()
+                local res = httpRequest({
+                    Url = botURL .. "/poll",
+                    Method = "POST",
+                    Headers = { ["Content-Type"] = "application/json" },
+                    Body = HttpService:JSONEncode({ key = cfg.BotKey, maDon = cfg.MaDon,
+                        tenDon = cfg.TenDon, trangThai = daoChu.Text }),
+                })
+                if not res or res.StatusCode ~= 200 then return end
+                for _, l in ipairs(HttpService:JSONDecode(res.Body).lenh or {}) do
+                    if l.loai == "doidon" then
+                        cfg.TenDon = l.ten or cfg.TenDon
+                        cfg.NoiDung = l.noiDung or cfg.NoiDung
+                        saved.donBot = { goc = donGoc, ten = cfg.TenDon, noiDung = cfg.NoiDung }
+                        save()
+                        version = version + 1 -- cap nhat bang va Discord ngay
+                    elseif l.loai == "tietkiem" then
+                        datTietKiem(not tietKiem)
+                    elseif l.loai == "thoat" then
+                        doiDo("lệnh thoát từ bot")
+                        dangThoat = true
+                        pcall(function() game:Shutdown() end)
+                        task.wait(3)
+                        player:Kick("[Duybo] Thoát theo lệnh bot")
+                    end
+                end
+            end)
+            if not ok then warn("[Bot]", err) end
+            task.wait(5)
+        end
+    end)
+end
